@@ -382,11 +382,13 @@ class ProfileStore:
         return self.meta_path.stat().st_mtime_ns if self.meta_path.exists() else 0
 
     # ---------- cold start / migration ----------
-    def hydrate(self) -> str | None:
-        """On a fresh container, pull this profile from GitHub; then migrate any legacy single-parquet store."""
+    def hydrate(self, refresh: bool = False) -> str | None:
+        """Pull this profile from GitHub when the container is fresh, or always when refresh is set (once per app
+        start). A redeploy can put older copies of the data files back on disk without clearing the marker, so
+        GitHub's copy must win at start-up. Then migrate any legacy single-parquet store."""
         note = None
         mark = self.dir / ".pulled"
-        if self.gh.enabled and not (self.meta_path.exists() and mark.exists()):
+        if self.gh.enabled and (refresh or not (self.meta_path.exists() and mark.exists())):
             pulled = 0
             for p in (self.meta_path, self.settings_path, self.cal_path):
                 raw = self.gh.read_file(self.repo_path(p))
@@ -2105,7 +2107,7 @@ def section(title: str) -> None:
 def _hydrate_once(slug: str) -> dict:
     """Runs once per container per profile: cold-start pull from GitHub and legacy migration."""
     store = ProfileStore(SLUG_TO_NAME[slug])
-    return {"note": store.hydrate()}
+    return {"note": store.hydrate(refresh=True)}
 
 
 def env_icon(m: dict) -> str:

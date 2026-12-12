@@ -111,6 +111,33 @@ class FreshServerRunsTest(unittest.TestCase):
         app["ProfileStore"]("Ian", Sync()).hydrate()
         self.assertEqual(json.loads(Path("data/ian/runs_meta.json").read_text()), [{"run_id": "new"}])
 
+    def test_a_redeploy_that_brings_back_old_files_does_not_hide_a_saved_run(self):
+        app = load_app_functions()
+        tmp = tempfile.TemporaryDirectory()
+        old = os.getcwd()
+        os.chdir(tmp.name)
+        self.addCleanup(tmp.cleanup)
+        self.addCleanup(os.chdir, old)
+        newer = json.dumps([{"run_id": "old"}, {"run_id": "new"}]).encode()
+
+        class Sync:
+            enabled = True
+
+            def read_file(self, path):
+                return newer if path.endswith("runs_meta.json") else None
+
+            def list_dir(self, path):
+                return []
+
+        Path("data/ian").mkdir(parents=True)
+        Path("data/ian/runs_meta.json").write_text('[{"run_id": "old"}]', encoding="utf-8")
+        Path("data/ian/.pulled").touch()  # left over from before the redeploy
+        store = app["ProfileStore"]("Ian", Sync())
+        store.hydrate()  # without a refresh the marker makes it skip GitHub
+        self.assertEqual(len(json.loads(Path("data/ian/runs_meta.json").read_text())), 1)
+        store.hydrate(refresh=True)
+        self.assertEqual(len(json.loads(Path("data/ian/runs_meta.json").read_text())), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
