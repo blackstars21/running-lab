@@ -87,5 +87,23 @@
     "avg_hr": 157.6,
     "max_hr": 196,
     "is_indoor": true
+  },
+  {
+    "run_id": "20261212T135718Z_d9104b35",
+    "file_hash": "d9104b35c94004ee",
+    "file_name": "4x1km_Threshold_Intervals.fit",
+    "sport": "running",
+    "start_time_utc": "2026-12-12T13:57:18+00:00",
+    "run_date": "2026-12-12",
+    "duration_sec": 1974.0,
+    "distance_m": 4783.5,
+    "raw_points": 986,
+    "is_indoor": true,
+    "avg_hr": 154.2,
+    "max_hr": 177,
+    "elev_gain_m": null,
+    "start_lat": null,
+    "start_lon": null,
+    "weather": null
   }
 ]
