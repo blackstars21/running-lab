@@ -1718,6 +1718,11 @@ def resolve_benchmark(cal_points, clean_all, settings, run_env) -> dict:
             "heat_src": "Default prior", "label": "Default aerobic prior (no data yet)", "has_cal": False}
 
 
+def telemetry_block_index(elapsed_sec: pd.Series, block_sec: int) -> pd.Series:
+    """Which block each reading falls in. Blocks can be as short as 5 s."""
+    return (elapsed_sec // max(int(block_sec), 5)).astype(int)
+
+
 def build_ai_analysis_bundle(
     profile_name: str, run_slice: pd.DataFrame, run_meta: dict, runs_meta: list[dict], settings: dict,
     zones: list[dict], cal_points: list[dict], clean_all: pd.DataFrame, env_choice: str,
@@ -1776,7 +1781,7 @@ def build_ai_analysis_bundle(
 
     splits = compute_splits(g, expected, treadmill_override_kmh)
 
-    g["blk"] = (g["elapsed_sec"] // max(block_sec, 15)).astype(int)
+    g["blk"] = telemetry_block_index(g["elapsed_sec"], block_sec)
     has_cad, has_alt, has_pwr = g["cadence_spm"].notna().any(), g["altitude_m"].notna().any(), g["watts"].notna().any()
     header = ["time_min", "dist_km", "pace_minkm", "speed_kmh", "hr_bpm", "exp_hr", "hr_delta"]
     header += (["cadence_spm"] if has_cad else []) + (["alt_m"] if has_alt else []) + (["watts"] if has_pwr else [])
@@ -1790,7 +1795,7 @@ def build_ai_analysis_bundle(
         dl = hr_m - exp_m if np.isfinite(hr_m) and np.isfinite(exp_m) else np.nan
         p = kmh_to_pace_str(v) if v > 2 else "0:00"
         chart_rows.append({"time_min": t, "actual_hr": hr_m, "expected_hr": exp_m, "speed_kmh": v, "pace_str": p})
-        row = [f"{t:.1f}", f"{d_km:.2f}", p, f"{v:.2f}", fmt_num(hr_m, ".1f", ""), fmt_num(exp_m, ".1f", ""), fmt_num(dl, "+.1f", "")]
+        row = [f"{t:.2f}" if block_sec < 60 else f"{t:.1f}", f"{d_km:.2f}", p, f"{v:.2f}", fmt_num(hr_m, ".1f", ""), fmt_num(exp_m, ".1f", ""), fmt_num(dl, "+.1f", "")]
         if has_cad:
             row.append(fmt_num(b["cadence_spm"].median(), ".0f", ""))
         if has_alt:
@@ -3026,8 +3031,9 @@ def render_coach(ctx: dict) -> None:
         rpe = st.slider("RPE (1–10)", 1, 10, 6, key=f"ai_rpe_{slug}")
     with c2:
         env_choice = st.selectbox("Environment", ["Auto", "Outdoor", "Indoor"], key=f"ai_env_{slug}")
-        block = st.selectbox("Telemetry detail", [60, 30, 120], key=f"ai_blk_{slug}",
-                             format_func=lambda s: {60: "60 s blocks (balanced)", 30: "30 s (intervals)", 120: "120 s (long runs)"}[s])
+        block = st.selectbox("Telemetry detail", [60, 30, 10, 120], key=f"ai_blk_{slug}",
+                             format_func=lambda s: {60: "60 s blocks (balanced)", 30: "30 s (intervals)",
+                                                    10: "10 s (fine detail, short reps)", 120: "120 s (long runs)"}[s])
     override = 0.0
     if m.get("is_indoor") or env_choice == "Indoor":
         override = st.number_input("Constant treadmill speed (km/h, 0 = use watch)", 0.0, 22.0, 0.0, 0.1, key=f"ai_tm_{slug}",
