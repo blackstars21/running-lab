@@ -25,6 +25,10 @@ class RacePlanTest(unittest.TestCase):
         self.assertEqual(f(date(2027, 3, 21)), 13)   # race day
         self.assertIsNone(f(date(2027, 3, 22)))
 
+    def test_week_one_threshold_is_already_done(self):
+        self.assertEqual(self.app["RACE_WEEKS"][0][0], self.app["RACE_DONE"])
+        self.assertEqual(self.app["RACE_WEEKS"][1][0], "4 × 1 km")
+
     def test_matches_the_written_plan(self):
         w = self.app["RACE_WEEKS"]
         self.assertEqual(w[9][:3], ("5 × 1 km", "40 min", "13.5 km, last 5 @ 7:00"))

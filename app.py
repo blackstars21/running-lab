@@ -4196,8 +4196,9 @@ RACE_NAME = "2XU Half Marathon"
 PLAN_START = date(2026, 12, 14)  # Monday of week 1
 
 # (threshold, easy, long, long km, tag): the same plan, week by week
+RACE_DONE = "✓ Done"  # week 1's threshold was run early, on Sat 12 Dec
 RACE_WEEKS = [
-    ("4 × 1 km", "20 min", "6 km", 6, ""),
+    (RACE_DONE, "20 min", "6 km", 6, ""),
     ("4 × 1 km", "25 min", "7 km", 7, ""),
     ("5 × 1 km", "30 min", "8 km", 8, ""),
     ("3 × 1 km", "25 min", "6 km", 6, "Easier week"),
@@ -4271,7 +4272,8 @@ def render_race() -> None:
             sessions = [("Tue", "Threshold", "2 × 1 km", "#F0624D"), ("Thu", "Easy", "20 min", "#5BB5E8"),
                         ("Sun 21 Mar", "Race", "21.1 km", "#ECEAE4")]
         else:
-            sessions = [("Tue", "Threshold", thr, "#F0624D"), ("Thu", "Easy Z2", easy, "#5BB5E8"),
+            sessions = [("Sat 12 Dec" if thr == RACE_DONE else "Tue", "Threshold", thr, "#F0624D"),
+                        ("Thu", "Easy Z2", easy, "#5BB5E8"),
                         ("Sat / Sun", "Long run", lng, "#6FD39A")]
         rows = "".join(
             f'<div class="rc-sess" style="--rc:{c}"><div class="rc-day">{esc(d)}</div>'
