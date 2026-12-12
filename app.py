@@ -1942,10 +1942,10 @@ div[data-testid="stHorizontalBlock"]:has([data-testid="stMetric"]) > div[data-te
 div[data-testid="stTabs"] [role="tablist"] { position: fixed; left: 0; right: 0; bottom: 0; z-index: 999;
   background: rgba(15,19,22,.94); backdrop-filter: blur(10px); border-top: 1px solid var(--line);
   padding: 0 max(.5rem, calc((100vw - 760px) / 2 + .5rem)) env(safe-area-inset-bottom); gap: 0; justify-content: space-between; }
-/* phones: Streamlit's floating "Manage app" button sits bottom-right and covers the last tabs, so lift the bar above it */
+/* phones: Streamlit's floating "Manage app" button sits bottom-right, so keep the tabs clear of that corner */
 @media (max-width: 640px) {
-  div[data-testid="stTabs"] [role="tablist"] { bottom: 3.6rem; border-bottom: 1px solid var(--line); }
-  .block-container { padding-bottom: 10.5rem; }
+  div[data-testid="stTabs"] [role="tablist"] { padding-right: 4.4rem; }
+  div[data-testid="stTabs"] [role="tablist"] [role="tab"] p { font-size: .95rem !important; letter-spacing: 0; }
 }
 div[data-testid="stTabs"] [role="tab"] { flex: 1 1 0; justify-content: center; height: 3.3rem; padding: 0; }
 div[data-testid="stTabs"] [role="tab"] p { font-family: var(--display) !important; font-size: 1.15rem !important; font-weight: 600; letter-spacing: .03em; }
