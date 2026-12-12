@@ -137,6 +137,31 @@ class FreshServerRunsTest(unittest.TestCase):
         self.assertEqual(len(json.loads(Path("data/ian/runs_meta.json").read_text())), 1)
         store.hydrate(refresh=True)
         self.assertEqual(len(json.loads(Path("data/ian/runs_meta.json").read_text())), 2)
+        store.hydrate(refresh=True)  # already up to date: nothing is replaced
+        self.assertEqual(len(json.loads(Path("data/ian/runs_meta.json").read_text())), 2)
+
+    def test_a_refresh_never_replaces_a_copy_that_knows_more_than_github(self):
+        app = load_app_functions()
+        tmp = tempfile.TemporaryDirectory()
+        old = os.getcwd()
+        os.chdir(tmp.name)
+        self.addCleanup(tmp.cleanup)
+        self.addCleanup(os.chdir, old)
+
+        class Sync:
+            enabled = True
+
+            def read_file(self, path):
+                return b'[{"run_id": "a"}]' if path.endswith("runs_meta.json") else None
+
+            def list_dir(self, path):
+                return []
+
+        Path("data/ian").mkdir(parents=True)
+        mine = '[{"run_id": "a"}, {"run_id": "b"}]'
+        Path("data/ian/runs_meta.json").write_text(mine, encoding="utf-8")
+        app["ProfileStore"]("Ian", Sync()).hydrate(refresh=True)  # e.g. a save that GitHub never received
+        self.assertEqual(Path("data/ian/runs_meta.json").read_text(), mine)
 
 
 if __name__ == "__main__":

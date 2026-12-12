@@ -387,6 +387,17 @@ class ProfileStore:
         GitHub's copy must win at start-up. Then migrate any legacy single-parquet store."""
         note = None
         mark = self.dir / ".pulled"
+        if refresh and self.gh.enabled and self.meta_path.exists():
+            # this device is already up to date (or ahead) if it knows every run GitHub knows: leave it alone
+            raw = self.gh.read_file(self.repo_path(self.meta_path))
+            try:
+                remote_ids = {m["run_id"] for m in json.loads(raw)} if raw else set()
+                local_ids = {m["run_id"] for m in json.loads(self.meta_path.read_text(encoding="utf-8"))}
+                if remote_ids <= local_ids:
+                    refresh = False
+                    mark.touch()
+            except (ValueError, KeyError, TypeError):
+                pass
         if self.gh.enabled and (refresh or not (self.meta_path.exists() and mark.exists())):
             pulled = 0
             for p in (self.meta_path, self.settings_path, self.cal_path):
@@ -2155,8 +2166,9 @@ def section(title: str) -> None:
 
 
 @st.cache_resource(show_spinner=False)
-def _hydrate_once(slug: str) -> dict:
-    """Runs once per container per profile: cold-start pull from GitHub and legacy migration."""
+def _hydrate_once(slug: str, stamp: int = 0) -> dict:
+    """Pull from GitHub and migrate legacy data. Runs again whenever the run index file on disk changes under us
+    (`stamp`), e.g. a redeploy putting an older copy back, and only replaces the local copy if GitHub knows more."""
     store = ProfileStore(SLUG_TO_NAME[slug])
     return {"note": store.hydrate(refresh=True)}
 
@@ -4341,7 +4353,8 @@ def main() -> None:
     warning = restore_history()
     if warning:
         st.warning(warning)
-    hyd = _hydrate_once(slug)
+    meta_file = DATA_ROOT / slug / "runs_meta.json"
+    hyd = _hydrate_once(slug, meta_file.stat().st_mtime_ns if meta_file.exists() else 0)
     if GitHubSync().enabled and not (DATA_ROOT / slug / ".pulled").exists():
         _hydrate_once.clear()  # GitHub wasn't reached: try again next time
     if st.query_params.get("view") == "dashboard":
