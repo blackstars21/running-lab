@@ -4209,20 +4209,21 @@ PLAN_START = date(2026, 12, 14)  # Monday of week 1
 
 # (threshold, easy, long, long km, tag): the same plan, week by week
 RACE_DONE = "✓ Done"  # week 1's threshold was run early, on Sat 12 Dec
+RACE_CAL = "Calibration"  # replaces that week's Thursday easy run (weeks 4, 8 and 13)
 RACE_WEEKS = [
     (RACE_DONE, "20 min", "6 km", 6, ""),
     ("4 × 1 km", "25 min", "7 km", 7, ""),
     ("5 × 1 km", "30 min", "8 km", 8, ""),
-    ("3 × 1 km", "25 min", "6 km", 6, "Easier week"),
+    ("3 × 1 km", RACE_CAL, "6 km", 6, "Easier week"),
     ("5 × 1 km", "30 min", "9 km, last 2 @ 7:00", 9, ""),
     ("5 × 1 km", "35 min", "10 km, last 3 @ 7:00", 10, ""),
     ("3 × 2 km", "35 min", "11 km, last 3 @ 7:00", 11, ""),
-    ("3 × 1 km", "30 min", "9 km", 9, "Easier week"),
+    ("3 × 1 km", RACE_CAL, "9 km", 9, "Easier week"),
     ("3 × 2 km", "40 min", "12 km, last 4 @ 7:00", 12, ""),
     ("5 × 1 km", "40 min", "13.5 km, last 5 @ 7:00", 13.5, "Goal check"),
     ("3 × 2 km", "45 min", "15 km, last 6 @ 7:00", 15, ""),
     ("4 × 1 km", "45 min", "17 km, last 8 @ 7:00", 17, ""),
-    ("3 × 1 km", "30 min", "12 km, last 3 @ 7:00", 12, "Taper"),
+    ("3 × 1 km", RACE_CAL, "12 km, last 3 @ 7:00", 12, "Taper"),
     ("2 × 1 km", "20 min", "RACE", 21.1, "Race week"),
 ]
 RACE_HOW = [
@@ -4231,6 +4232,11 @@ RACE_HOW = [
       "2 min easy at 6.0 km/h between reps", "Cool down 5 min", "Treadmill, 1% incline · HR cap 178"]),
     ("Easy Z2", "Thursday", "#5BB5E8",
      ["Heart rate 140–153 bpm", "Never above 153", "Indoors, start at 8.5 km/h"]),
+    ("Calibration", "Thursday · W4, W8, W13", "#F2B84B",
+     ["Replaces that week's easy run. About 25 min on the treadmill, 1% incline",
+      "5 min easy, then 5 min stages back-to-back at 9.5 → 10.5 → 11.5 → 12.5 km/h",
+      "Week 13: stop after the 11.5 stage, to keep legs fresh for race day",
+      "Upload it, then add it in the Calibrate tab to refresh your pace targets"]),
     ("Long run", "Saturday or Sunday", "#6FD39A",
      ["Easy, heart rate under 153", "“Last X @ 7:00” means finish with X km at 7:00/km", "Heart rate may go higher there"]),
 ]
@@ -4284,7 +4290,8 @@ def render_race() -> None:
                         ("Sun 21 Mar", "Race", "21.1 km", "#ECEAE4")]
         else:
             sessions = [("Sat 12 Dec" if thr == RACE_DONE else "Tue", "Threshold", thr, "#F0624D"),
-                        ("Thu", "Easy Z2", easy, "#5BB5E8"),
+                        ("Thu", "Calibration" if easy == RACE_CAL else "Easy Z2", "25 min" if easy == RACE_CAL else easy,
+                         "#F2B84B" if easy == RACE_CAL else "#5BB5E8"),
                         ("Sat / Sun", "Long run", lng, "#6FD39A")]
         rows = "".join(
             f'<div class="rc-sess" style="--rc:{c}"><div class="rc-day">{esc(d)}</div>'
@@ -4292,7 +4299,7 @@ def render_race() -> None:
         st.markdown(f'<div class="rc-now"><div class="rc-now-h">Week of {start.day} {start:%b} {extra}</div>{rows}</div>',
                     unsafe_allow_html=True)
 
-    section("The three runs")
+    section("How to do each run")
     cards = "".join(
         f'<div class="rc-how" style="--rc:{c}"><div class="rc-how-h"><b>{esc(n)}</b><span>{esc(d)}</span></div>'
         f'<ul>{"".join(f"<li>{esc(x)}</li>" for x in pts)}</ul></div>' for n, d, c, pts in RACE_HOW)
@@ -4324,7 +4331,8 @@ def render_race() -> None:
             body = (f'<div><span>Tue</span>2 × 1 km</div><div><span>Thu</span>20 min easy</div>'
                     f'<div><span>Sun 21 Mar</span><b>RACE</b></div>')
         else:
-            body = (f'<div><span>Threshold</span>{esc(thr)}</div><div><span>Easy</span>{esc(easy)}</div>'
+            body = (f'<div><span>Threshold</span>{esc(thr)}</div><div><span>{"Thu" if easy == RACE_CAL else "Easy"}</span>'
+                    f'{"<b>Calibration</b>" if easy == RACE_CAL else esc(easy)}</div>'
                     f'<div><span>Long</span>{esc(lng)}</div>')
         out.append(f'<div class="rc-week{state}"><div class="rc-wk"><b>W{i + 1}</b><span>{start.day} {start:%b}</span></div>'
                    f'<div class="rc-body">{body}{tag_html}</div></div>')

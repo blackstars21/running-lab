@@ -29,6 +29,10 @@ class RacePlanTest(unittest.TestCase):
         self.assertEqual(self.app["RACE_WEEKS"][0][0], self.app["RACE_DONE"])
         self.assertEqual(self.app["RACE_WEEKS"][1][0], "4 × 1 km")
 
+    def test_calibration_replaces_the_thursday_run_in_weeks_4_8_and_13(self):
+        w, cal = self.app["RACE_WEEKS"], self.app["RACE_CAL"]
+        self.assertEqual([i + 1 for i, x in enumerate(w) if x[1] == cal], [4, 8, 13])
+
     def test_matches_the_written_plan(self):
         w = self.app["RACE_WEEKS"]
         self.assertEqual(w[9][:3], ("5 × 1 km", "40 min", "13.5 km, last 5 @ 7:00"))
