@@ -1958,7 +1958,7 @@ div[data-testid="stTabs"] [role="tab"][aria-selected="false"] p { color: var(--s
 .race-hero { border-top-color: #6FD39A; --zc: #6FD39A; }
 .rc-big { font-family: var(--display) !important; font-size: 5.2rem; font-weight: 600; color: var(--chalk); line-height: .95; font-variant-numeric: tabular-nums; }
 .rc-unit { font-size: 1.05rem; color: var(--dim); }
-.rc-goal { display:grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+.rc-goal { display:grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 14px; }
 .rc-goal div { background: var(--raise); border-radius: 10px; padding: 8px 10px; }
 .rc-goal span { display:block; font-size: .68rem; text-transform: uppercase; letter-spacing: .08em; color: var(--steel); }
 .rc-goal b { font-family: var(--display) !important; font-size: 1.15rem; font-weight: 600; color: var(--chalk); white-space: nowrap; }
@@ -4258,8 +4258,7 @@ def render_race() -> None:
         f'<div class="hero race-hero"><div class="hero-zone"><b>{esc(RACE_NAME)}</b> · Sun {RACE_DATE.day} {RACE_DATE:%b %Y}</div>'
         f'<div class="hero-row">{count}</div>'
         f'<div class="rc-goal"><div><span>Goal</span><b>under 2:30</b></div>'
-        f'<div><span>Race pace</span><b>7:00 /km</b></div>'
-        f'<div><span>Rule</span><b>no stopping</b></div></div>'
+        f'<div><span>Race pace</span><b>7:00 /km</b></div></div>'
         f'<div class="rc-status">{status}</div></div>', unsafe_allow_html=True)
 
     if cur is not None:
