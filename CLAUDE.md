@@ -20,7 +20,7 @@ It also has a training dashboard (lifting and running) at `?view=dashboard`.
 ## Conventions
 - Pace is shown as min/km, speed as km/h. Dates use Singapore time (Asia/Singapore).
 - Run files are immutable: one parquet per run, with a summary in `runs_meta.json`.
-- Optional secrets (GitHub sync, passcode) go in Streamlit secrets, never in code.
+- Optional secrets (GitHub sync) go in Streamlit secrets, never in code.
 
 ## Hosting
 - The hosted copy is the private `running-lab` repo (see README.md). Its `seed/history.db.gz` is private training history, so that repo must never be made public, and `seed/` never goes into any other repo.

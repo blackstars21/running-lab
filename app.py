@@ -29,7 +29,6 @@ Optional GitHub persistence (st.secrets):
     GITHUB_REPO    "owner/repo"
     GITHUB_BRANCH  use a dedicated branch such as "data", so saving workouts does not
                    redeploy the app (Streamlit Cloud redeploys when the app's branch changes)
-    APP_PASSCODE   optional, puts a simple lock screen in front of the app
     APP_TZ         optional, defaults to "Asia/Singapore"
 Every save goes out as ONE atomic commit (Git Data API). On a cold start the app
 pulls the data branch, so data survives container restarts.
@@ -2102,21 +2101,6 @@ def section(title: str) -> None:
     st.markdown(f'<div class="section-h">{esc(title)}</div>', unsafe_allow_html=True)
 
 
-def require_passcode() -> None:
-    code = secret("APP_PASSCODE")
-    if not code or st.session_state.get("authed"):
-        return
-    st.markdown('<p class="app-title"><span class="pulse">♥</span> HR ↔ Pace Lab</p>', unsafe_allow_html=True)
-    with st.form("auth_form"):
-        entered = st.text_input("Passcode", type="password")
-        if st.form_submit_button("Unlock", type="primary"):
-            if hmac.compare_digest(entered.encode(), str(code).encode()):
-                st.session_state["authed"] = True
-                st.rerun()
-            st.error("That passcode didn't match.")
-    st.stop()
-
-
 @st.cache_resource(show_spinner=False)
 def _hydrate_once(slug: str) -> dict:
     """Runs once per container per profile: cold-start pull from GitHub and legacy migration."""
@@ -4152,7 +4136,6 @@ def render_dashboard() -> None:
 def main() -> None:
     st.set_page_config(page_title="HR ↔ Pace Lab", page_icon="🫀", layout="centered", initial_sidebar_state="collapsed")
     st.markdown(CSS, unsafe_allow_html=True)
-    require_passcode()
     profile = OWNER
     slug = PROFILES[profile]["slug"]
     warning = restore_history()

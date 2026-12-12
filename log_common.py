@@ -1,4 +1,4 @@
-"""Shared by the log pages in pages/: saving, loading, passcode and page set-up."""
+"""Shared by the log pages in pages/: saving, loading and page set-up."""
 from __future__ import annotations
 
 import base64
@@ -193,31 +193,12 @@ def save_log(path: Path, entries: list[dict]) -> None:
     tmp.replace(path)  # a crash part-way never leaves a half-written log
 
 
-def _require_passcode() -> None:
-    """Same passcode as the main app, if one is set."""
-    try:
-        code = st.secrets.get("APP_PASSCODE")
-    except FileNotFoundError:
-        code = None
-    if not code or st.session_state.get("authed"):
-        return
-    with st.form("log_auth"):
-        entered = st.text_input("Passcode", type="password")
-        if st.form_submit_button("Unlock", type="primary"):
-            if hmac.compare_digest(entered.encode(), str(code).encode()):
-                st.session_state["authed"] = True
-                st.rerun()
-            st.error("That passcode didn't match.")
-    st.stop()
-
-
 def start_page(title: str, icon: str, path: Path) -> list[dict]:
     """Page set-up shared by the logs. Returns the saved entries."""
     st.set_page_config(page_title=title, page_icon=icon, layout="centered")
     # dark text on the light primary button, as in the main app
     st.markdown('<style>[data-testid^="stBaseButton-primary"], [data-testid^="stBaseButton-primary"] p '
                 '{ color: #0F1316 !important; font-weight: 600; }</style>', unsafe_allow_html=True)
-    _require_passcode()
     warning = restore_history()
     if warning:
         st.warning(warning)

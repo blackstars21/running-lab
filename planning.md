@@ -148,7 +148,6 @@ The pages are in `pages/`, and the code they share is in `log_common.py`.
 ## Other things worth knowing
 
 - **One user**: the app is for one person; there is no runner switch.
-- **Optional lock screen**: a passcode can be set through secrets.
 - **Timezone**: run dates use Singapore time, so a 6:30 am run isn't filed under "yesterday".
 - **Heart-rate zones** are calculated from max and resting heart rate (Zone 2 = easy aerobic running, etc.).
 - **Current data**: Ian has 5 runs (20 Nov – 7 Dec 2026) and a 4-stage treadmill calibration.

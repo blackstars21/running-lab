@@ -19,7 +19,6 @@ A personal running, lifting and rehab app built with Streamlit.
    GITHUB_TOKEN = "paste the token here"
    GITHUB_REPO = "blackstars21/running-lab"
    GITHUB_BRANCH = "data"
-   APP_PASSCODE = "choose a passcode"
    ```
 
 6. Click **Save**, then **Deploy**.
