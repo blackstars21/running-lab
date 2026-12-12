@@ -1,0 +1,15 @@
+{
+  "hr_max": 196,
+  "hr_rest": 56,
+  "cutoff_pace_sec": 390,
+  "fastest_pace_sec": 150,
+  "hr_lag_sec": 25,
+  "bin_sec": 15,
+  "half_life_days": 21,
+  "model_order": 1,
+  "filter_dropouts": true,
+  "weight_settled": true,
+  "exclude_hills": true,
+  "min_cadence_spm": 130,
+  "manual_heat_offset_bpm": 10.0
+}

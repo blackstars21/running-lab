@@ -1,0 +1,19 @@
+# Database files: never upload to GitHub
+*.db
+*.sqlite
+# Health logs: never upload with the code
+data/ian/*_log.json
+data/ian/experiments.json
+# Sync bookkeeping
+*.base.json
+# Passwords and tokens: never upload
+.streamlit/secrets.toml
+# Python scratch files
+__pycache__/
+# Private history for the hosted copy: only goes into the private Running Lab repo
+seed/
+# Hosted-app bookkeeping
+.history_pulled
+.pulled
+# Test hook bookkeeping
+.claude/hooks/.last_tests.json
