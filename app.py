@@ -39,7 +39,6 @@ from __future__ import annotations
 import base64
 import gzip
 import hashlib
-import hmac
 import html
 import io
 import json
@@ -1931,8 +1930,8 @@ div[data-testid="stFileUploader"] section { padding: .7rem; border-radius: 10px;
 .sync-dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:6px; vertical-align: middle; }
 
 /* keep marked column rows side by side on phones */
-div[data-testid="stHorizontalBlock"]:has(.keep-row) { flex-wrap: nowrap !important; gap: .6rem !important; }
-div[data-testid="stHorizontalBlock"]:has(.keep-row) > div[data-testid="stColumn"] { min-width: 0 !important; flex: 1 1 0 !important; }
+div[data-testid="stHorizontalBlock"]:has(.keep-row), div[data-testid="stHorizontalBlock"]:has([data-testid="stNumberInput"]) { flex-wrap: nowrap !important; gap: .6rem !important; }
+div[data-testid="stHorizontalBlock"]:has(.keep-row) > div[data-testid="stColumn"], div[data-testid="stHorizontalBlock"]:has([data-testid="stNumberInput"]) > div[data-testid="stColumn"] { min-width: 0 !important; flex: 1 1 0 !important; }
 div[data-testid="stHorizontalBlock"]:has([data-testid="stMetric"]) { flex-wrap: nowrap !important; gap: .5rem !important; }
 div[data-testid="stHorizontalBlock"]:has([data-testid="stMetric"]) > div[data-testid="stColumn"] { min-width: 0 !important; flex: 1 1 0 !important; }
 [data-testid="stMetricValue"] { font-size: 1.55rem !important; white-space: normal; }
@@ -1955,6 +1954,58 @@ div[data-testid="stTabs"] [data-baseweb="tab-panel"] { padding-top: .4rem; }
 div[data-testid="stTabs"] [data-baseweb="tab-border"] { display: none; }
 div[data-testid="stTabs"] [role="tab"][aria-selected="false"] p { color: var(--steel); }
 [data-testid="stVerticalBlock"] { gap: .65rem; }
+/* ---- race tab ---- */
+.race-hero { border-top-color: #6FD39A; --zc: #6FD39A; }
+.rc-big { font-family: var(--display) !important; font-size: 5.2rem; font-weight: 600; color: var(--chalk); line-height: .95; font-variant-numeric: tabular-nums; }
+.rc-unit { font-size: 1.05rem; color: var(--dim); }
+.rc-goal { display:grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+.rc-goal div { background: var(--raise); border-radius: 10px; padding: 8px 10px; }
+.rc-goal span { display:block; font-size: .68rem; text-transform: uppercase; letter-spacing: .08em; color: var(--steel); }
+.rc-goal b { font-family: var(--display) !important; font-size: 1.15rem; font-weight: 600; color: var(--chalk); white-space: nowrap; }
+.rc-status { margin-top: 12px; font-size: .82rem; color: var(--dim); }
+.rc-tag { display:inline-block; font-size: .68rem; text-transform: uppercase; letter-spacing: .07em; color: #F2B84B;
+  border: 1px solid rgba(242,184,75,.45); border-radius: 99px; padding: 1px 8px; margin-left: 6px; vertical-align: middle; font-weight: 600; }
+.rc-now { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px 8px; }
+.rc-now-h { font-size: .82rem; color: var(--dim); margin-bottom: 8px; }
+.rc-sess { display:flex; align-items:center; gap: 12px; border-left: 4px solid var(--rc); background: var(--raise);
+  border-radius: 4px 10px 10px 4px; padding: 10px 12px; margin-bottom: 8px; }
+.rc-day { width: 4.6rem; font-size: .78rem; color: var(--steel); text-transform: uppercase; letter-spacing: .06em; flex: none; }
+.rc-what { display:flex; justify-content: space-between; align-items: baseline; gap: 10px; flex: 1; flex-wrap: wrap; }
+.rc-what b { font-size: .92rem; color: var(--chalk); font-weight: 600; }
+.rc-what span { font-family: var(--display) !important; font-size: 1.25rem; font-weight: 600; color: var(--rc); }
+.rc-how { background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--rc); border-radius: 12px; padding: 12px 16px; margin-bottom: 10px; }
+.rc-how-h { display:flex; justify-content: space-between; align-items: baseline; }
+.rc-how-h b { font-family: var(--display) !important; font-size: 1.35rem; font-weight: 600; color: var(--rc); letter-spacing: .02em; }
+.rc-how-h span { font-size: .76rem; color: var(--steel); }
+.rc-how ul, .rc-rules { margin: 6px 0 0; padding-left: 1.1rem; color: var(--dim); font-size: .86rem; line-height: 1.6; }
+.rc-rules li { margin-bottom: 6px; }
+.rc-bars { display:flex; align-items: flex-end; gap: 4px; height: 150px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 10px 8px; }
+.rc-bar { flex: 1; height: 100%; display:flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 3px; min-width: 0; }
+.rc-bar i { display:block; width: 100%; background: #6FD39A; border-radius: 3px 3px 0 0; }
+.rc-bar i.easy { background: rgba(111,211,154,.4); }
+.rc-bar i.race { background: #F2B84B; }
+.rc-bar em { font-style: normal; font-size: .6rem; color: var(--dim); font-variant-numeric: tabular-nums; }
+.rc-bar small { font-size: .58rem; color: var(--steel); }
+.rc-bar.past { opacity: .45; }
+.rc-bar.now small { color: var(--chalk); font-weight: 700; }
+.rc-bar.now i { box-shadow: 0 0 0 2px var(--chalk); }
+.rc-note { font-size: .74rem; color: var(--steel); margin: 6px 2px 0; }
+.rc-week { display:flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 12px; padding: 10px 12px; margin-bottom: 6px; }
+.rc-week.past { opacity: .5; }
+.rc-week.now { background: var(--raise); border-color: #6FD39A; box-shadow: 0 0 0 1px #6FD39A; }
+.rc-wk { width: 3.2rem; flex: none; }
+.rc-wk b { display:block; font-family: var(--display) !important; font-size: 1.35rem; font-weight: 600; color: var(--chalk); line-height: 1.05; }
+.rc-wk span { font-size: .72rem; color: var(--steel); }
+.rc-body { display:grid; grid-template-columns: 1fr 1fr 1.6fr; gap: 8px; flex: 1; min-width: 0; font-size: .84rem; color: var(--chalk); }
+.rc-body span { display:block; font-size: .64rem; text-transform: uppercase; letter-spacing: .07em; color: var(--steel); }
+.rc-body b { color: #F2B84B; }
+.rc-body .rc-tag { grid-column: 1 / -1; justify-self: start; margin: 0; }
+.rc-split { display:grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.rc-split div { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.rc-split span { display:block; font-size: .7rem; text-transform: uppercase; letter-spacing: .07em; color: var(--steel); }
+.rc-split b { display:block; font-family: var(--display) !important; font-size: 1.5rem; font-weight: 600; color: var(--chalk); line-height: 1.2; }
+.rc-split small { font-size: .72rem; color: var(--dim); line-height: 1.3; display:block; }
 
 /* ---- hero readout ---- */
 .hero { background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--zc, var(--chalk));
@@ -2266,14 +2317,19 @@ def render_planner(ctx: dict) -> None:
         else:
             st.warning("That heart rate is outside what this curve can predict. Try Smart Linear in Settings or add calibration stages.")
     else:
-        c_p1, c_p2 = st.columns(2)
-        with c_p1:
-            st.markdown('<span class="keep-row"></span>', unsafe_allow_html=True)
-            p_min = st.number_input("Pace: minutes", 2, 12, 5, 1, key=f"pmin_{slug}")
-        with c_p2:
-            p_sec = st.number_input("Pace: seconds", 0, 59, 30, 5, key=f"psec_{slug}")
-        tp = p_min * 60 + p_sec
-        v_in = pace_sec_to_speed_kmh(tp)
+        unit = seg("Enter", ["pace", "speed"], key=f"pace_unit_{slug}", hide_label=True,
+                   fmt=lambda o: "Pace (min/km)" if o == "pace" else "Speed (km/h)")
+        if unit == "speed":
+            v_in = float(st.number_input("Speed (km/h)", 4.0, 25.0, 10.9, 0.1, format="%.1f", key=f"pspd_{slug}"))
+            tp = speed_kmh_to_pace_sec(v_in)
+        else:
+            c_p1, c_p2 = st.columns(2)
+            with c_p1:
+                p_min = st.number_input("Pace: minutes", 2, 12, 5, 1, key=f"pmin_{slug}")
+            with c_p2:
+                p_sec = st.number_input("Pace: seconds", 0, 59, 30, 5, key=f"psec_{slug}")
+            tp = p_min * 60 + p_sec
+            v_in = pace_sec_to_speed_kmh(tp)
         hr_mid, hr_lo, hr_hi = (float(a) for a in predict_hr_from_speed(model, v_in))
         z = zone_for_hr(zones, hr_mid)
         active_zone_code = z["code"] if z else None
@@ -4133,6 +4189,147 @@ def render_dashboard() -> None:
 
 
 # ---------------------------------------------------------------------------
+# Tab: Race (half-marathon training plan, read-only)
+# ---------------------------------------------------------------------------
+RACE_DATE = date(2027, 3, 21)
+RACE_NAME = "2XU Half Marathon"
+PLAN_START = date(2026, 12, 14)  # Monday of week 1
+
+# (threshold, easy, long, long km, tag): the same plan, week by week
+RACE_WEEKS = [
+    ("4 × 1 km", "20 min", "6 km", 6, ""),
+    ("4 × 1 km", "25 min", "7 km", 7, ""),
+    ("5 × 1 km", "30 min", "8 km", 8, ""),
+    ("3 × 1 km", "25 min", "6 km", 6, "Easier week"),
+    ("5 × 1 km", "30 min", "9 km, last 2 @ 7:00", 9, ""),
+    ("5 × 1 km", "35 min", "10 km, last 3 @ 7:00", 10, ""),
+    ("3 × 2 km", "35 min", "11 km, last 3 @ 7:00", 11, ""),
+    ("3 × 1 km", "30 min", "9 km", 9, "Easier week"),
+    ("3 × 2 km", "40 min", "12 km, last 4 @ 7:00", 12, ""),
+    ("5 × 1 km", "40 min", "13.5 km, last 5 @ 7:00", 13.5, "Goal check"),
+    ("3 × 2 km", "45 min", "15 km, last 6 @ 7:00", 15, ""),
+    ("4 × 1 km", "45 min", "17 km, last 8 @ 7:00", 17, ""),
+    ("3 × 1 km", "30 min", "12 km, last 3 @ 7:00", 12, "Taper"),
+    ("2 × 1 km", "20 min", "RACE", 21.1, "Race week"),
+]
+RACE_HOW = [
+    ("Threshold", "Tuesday", "#F0624D",
+     ["Warm up 10 min at 8.5 km/h", "1 km reps at 10.7 km/h", "2 km reps at 10.5 km/h",
+      "2 min easy at 6.0 km/h between reps", "Cool down 5 min", "Treadmill, 1% incline · HR cap 178"]),
+    ("Easy Z2", "Thursday", "#5BB5E8",
+     ["Heart rate 140–153 bpm", "Never above 153", "Indoors, start at 8.5 km/h"]),
+    ("Long run", "Saturday or Sunday", "#6FD39A",
+     ["Easy, heart rate under 153", "“Last X @ 7:00” means finish with X km at 7:00/km", "Heart rate may go higher there"]),
+]
+RACE_RULES = [
+    "Tired or sore: drop the threshold run first.",
+    "Soleus pain that changes your stride, or lasts to the next morning: don't increase that week, tell your physio.",
+    "No heavy legs the day before a threshold or long run.",
+    "Week 10: if 7:00 pace feels hard, or heart rate goes past 167, treat 2:30 as a stretch goal.",
+    "Runs over 75 min: practise drinking and gels.",
+]
+
+
+def race_week_index(today: date) -> int | None:
+    """0-based plan week containing today. Before the plan starts: 0. After the race: None."""
+    if today > RACE_DATE:
+        return None
+    return max(0, min(len(RACE_WEEKS) - 1, (today - PLAN_START).days // 7))
+
+
+def render_race() -> None:
+    today = date.fromisoformat(local_date_str(pd.Timestamp.now(tz="UTC")))
+    days_left = (RACE_DATE - today).days
+    cur = race_week_index(today)
+    if days_left > 0:
+        count = (f'<span class="rc-big">{days_left}</span><span class="rc-unit"> days to go</span>')
+    elif days_left == 0:
+        count = '<span class="rc-big">Today</span>'
+    else:
+        count = '<span class="rc-unit">Race done. Well run.</span>'
+    if cur is None:
+        status = ""
+    elif today < PLAN_START:
+        status = f'Plan starts Mon {PLAN_START.day} {PLAN_START:%b}'
+    else:
+        status = f'Now in week {cur + 1} of {len(RACE_WEEKS)}'
+    st.markdown(
+        f'<div class="hero race-hero"><div class="hero-zone"><b>{esc(RACE_NAME)}</b> · Sun {RACE_DATE.day} {RACE_DATE:%b %Y}</div>'
+        f'<div class="hero-row">{count}</div>'
+        f'<div class="rc-goal"><div><span>Goal</span><b>under 2:30</b></div>'
+        f'<div><span>Race pace</span><b>7:00 /km</b></div>'
+        f'<div><span>Rule</span><b>no stopping</b></div></div>'
+        f'<div class="rc-status">{status}</div></div>', unsafe_allow_html=True)
+
+    if cur is not None:
+        thr, easy, lng, _km, tag = RACE_WEEKS[cur]
+        start = PLAN_START + timedelta(days=7 * cur)
+        label = "Up next" if today < PLAN_START else "This week"
+        section(f"{label} · W{cur + 1}")
+        extra = f'<span class="rc-tag">{esc(tag)}</span>' if tag else ""
+        if cur == len(RACE_WEEKS) - 1:
+            sessions = [("Tue", "Threshold", "2 × 1 km", "#F0624D"), ("Thu", "Easy", "20 min", "#5BB5E8"),
+                        ("Sun 21 Mar", "Race", "21.1 km", "#ECEAE4")]
+        else:
+            sessions = [("Tue", "Threshold", thr, "#F0624D"), ("Thu", "Easy Z2", easy, "#5BB5E8"),
+                        ("Sat / Sun", "Long run", lng, "#6FD39A")]
+        rows = "".join(
+            f'<div class="rc-sess" style="--rc:{c}"><div class="rc-day">{esc(d)}</div>'
+            f'<div class="rc-what"><b>{esc(w)}</b><span>{esc(v)}</span></div></div>' for d, w, v, c in sessions)
+        st.markdown(f'<div class="rc-now"><div class="rc-now-h">Week of {start.day} {start:%b} {extra}</div>{rows}</div>',
+                    unsafe_allow_html=True)
+
+    section("The three runs")
+    cards = "".join(
+        f'<div class="rc-how" style="--rc:{c}"><div class="rc-how-h"><b>{esc(n)}</b><span>{esc(d)}</span></div>'
+        f'<ul>{"".join(f"<li>{esc(x)}</li>" for x in pts)}</ul></div>' for n, d, c, pts in RACE_HOW)
+    st.markdown(cards, unsafe_allow_html=True)
+
+    section("Long run build-up")
+    top = max(w[3] for w in RACE_WEEKS[:-1])
+    bars = []
+    for i, (_t, _e, _l, km, tag) in enumerate(RACE_WEEKS):
+        if i == len(RACE_WEEKS) - 1:
+            bars.append(f'<div class="rc-bar{" now" if i == cur else ""}"><i class="race" style="height:100%"></i>'
+                        f'<small>W{i + 1}</small></div>')
+            continue
+        cls = " now" if i == cur else (" past" if cur is not None and i < cur else "")
+        dim = " easy" if tag in ("Easier week", "Taper") else ""
+        bars.append(f'<div class="rc-bar{cls}"><em>{km:g}</em><i class="{dim.strip()}" style="height:{km / top * 78:.0f}%"></i>'
+                    f'<small>W{i + 1}</small></div>')
+    st.markdown(f'<div class="rc-bars">{"".join(bars)}</div>'
+                '<div class="rc-note">Long run distance in km. Lighter bars are easier or taper weeks; the tall bar is race day (21.1 km).</div>',
+                unsafe_allow_html=True)
+
+    section("Week by week")
+    out = []
+    for i, (thr, easy, lng, _km, tag) in enumerate(RACE_WEEKS):
+        start = PLAN_START + timedelta(days=7 * i)
+        state = "" if cur is None else (" now" if i == cur else (" past" if i < cur else ""))
+        tag_html = f'<span class="rc-tag">{esc(tag)}</span>' if tag else ""
+        if i == len(RACE_WEEKS) - 1:
+            body = (f'<div><span>Tue</span>2 × 1 km</div><div><span>Thu</span>20 min easy</div>'
+                    f'<div><span>Sun 21 Mar</span><b>RACE</b></div>')
+        else:
+            body = (f'<div><span>Threshold</span>{esc(thr)}</div><div><span>Easy</span>{esc(easy)}</div>'
+                    f'<div><span>Long</span>{esc(lng)}</div>')
+        out.append(f'<div class="rc-week{state}"><div class="rc-wk"><b>W{i + 1}</b><span>{start.day} {start:%b}</span></div>'
+                   f'<div class="rc-body">{body}{tag_html}</div></div>')
+    st.markdown("".join(out), unsafe_allow_html=True)
+
+    section("Race day")
+    st.markdown(
+        '<div class="rc-split">'
+        '<div><span>km 0–3</span><b>7:10–7:15</b><small>/km, hold back</small></div>'
+        '<div><span>km 3–18</span><b>≈ 7:00</b><small>/km, settle in</small></div>'
+        '<div><span>km 18–end</span><b>Go</b><small>only if comfortable</small></div></div>', unsafe_allow_html=True)
+
+    section("Rules")
+    st.markdown('<ul class="rc-rules">' + "".join(f"<li>{esc(r)}</li>" for r in RACE_RULES) + "</ul>",
+                unsafe_allow_html=True)
+
+
+# ---------------------------------------------------------------------------
 # App entry point
 # ---------------------------------------------------------------------------
 def main() -> None:
@@ -4191,7 +4388,7 @@ def main() -> None:
         "last_outdoor_loc": (last_outdoor["start_lat"], last_outdoor["start_lon"]) if last_outdoor else None,
     }
 
-    t_plan, t_ins, t_cal, t_ai, t_data = st.tabs(["Plan", "Insights", "Calibrate", "Coach", "Data"])
+    t_plan, t_ins, t_cal, t_ai, t_data, t_race = st.tabs(["Plan", "Insights", "Calibrate", "Coach", "Data", "Race"])
     with t_plan:
         render_planner(ctx)
     with t_ins:
@@ -4212,6 +4409,8 @@ def main() -> None:
         render_coach(ctx)
     with t_data:
         render_data(ctx)
+    with t_race:
+        render_race()
 
 
 main()
