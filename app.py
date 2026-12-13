@@ -2134,6 +2134,28 @@ div[data-testid="stTabs"] [role="tab"][aria-selected="false"] p { color: var(--s
   .block-container { padding-top: 2.4rem; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* ---- touch: bigger +/- steppers and inputs, readable disabled buttons ---- */
+@media (pointer: coarse), (max-width: 640px) {
+  [data-testid="stNumberInput"] input { min-height: 3rem; font-size: 1.05rem; }
+  [data-testid="stNumberInput"] button { min-width: 2.9rem; min-height: 3rem; }
+  [data-testid="stCheckbox"] label, [data-testid="stToggle"] label { min-height: 2.6rem; align-items: center; }
+  [data-testid="stSelectbox"] [data-baseweb="select"] > div { min-height: 3rem; }
+}
+[data-testid="stBaseButton-primary"]:disabled, [data-testid="stBaseButton-primary"]:disabled p { background: var(--raise) !important; color: var(--dim) !important; opacity: 1; border-color: var(--line); }
+</style>
+"""
+
+# Sun mode: brighter text and stronger edges for reading in direct sunlight (dark base kept).
+SUN_CSS = """
+<style>
+:root { --steel:#D5DBE0; --dim:#F2F4F5; --line:rgba(236,234,228,.38); }
+html, body, .stApp { font-weight: 500; }
+[data-testid="stCaptionContainer"], [data-testid="stWidgetLabel"] p, [data-testid="stMetricLabel"] p { color: #F2F4F5 !important; }
+[data-testid="stNumberInput"] > div > div, [data-baseweb="select"] > div, [data-baseweb="input"] { border: 1px solid rgba(236,234,228,.55) !important; }
+.hero, .zone, .rc-now, .insight { border-color: rgba(236,234,228,.45); }
+.stButton button, .stDownloadButton button { border: 1.5px solid #ECEAE4; }
+.zone-desc, .zone-hr, .ribbon-lbl, .app-sub, .rc-note { color: #D5DBE0; }
 </style>
 """
 
@@ -4578,7 +4600,8 @@ def render_race() -> None:
                     f'<div><span>Long</span>{esc(lng)}</div>')
         out.append(f'<div class="rc-week{state}"><div class="rc-wk"><b>W{i + 1}</b><span>{start.day} {start:%b}</span></div>'
                    f'<div class="rc-body">{body}{tag_html}</div></div>')
-    st.markdown("".join(out), unsafe_allow_html=True)
+    with st.expander("Show all 14 weeks", expanded=False):  # long scroll on a phone: tucked away
+        st.markdown("".join(out), unsafe_allow_html=True)
 
     section("Race day")
     st.markdown(
@@ -4629,6 +4652,8 @@ def main() -> None:
                     f'{len(meta)} runs · {len(cal_points)} cal stages · {sync_txt}</div>', unsafe_allow_html=True)
     with sub_r:
         engineer = st.toggle("Engineer", value=False, key="engineer_mode")
+        if st.toggle("Sun mode", value=False, key="sun_mode", help="Brighter text and stronger edges for reading in direct sunlight."):
+            st.markdown(SUN_CSS, unsafe_allow_html=True)
 
     if fitdecode is None:
         st.warning("`fitdecode` isn't installed, so .fit uploads are disabled. Add it to requirements.txt.")
