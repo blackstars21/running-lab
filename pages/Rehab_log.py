@@ -42,10 +42,10 @@ def main() -> None:
         name = st.text_input("Exercise name", placeholder="e.g. calf raise") if picked == NEW else picked
         day = st.date_input("Date", value=today())
         a, b = st.columns(2)
-        sets = a.number_input("Sets", min_value=1, max_value=50, value=None, step=1)
-        reps = b.number_input("Reps (per set)", min_value=1, max_value=500, value=None, step=1)
+        sets = a.number_input("Sets", min_value=1, max_value=50, value=None, step=1, placeholder="e.g. 3")
+        reps = b.number_input("Reps (per set)", min_value=1, max_value=500, value=None, step=1, placeholder="e.g. 12")
         weight = st.number_input("Weight in kg (leave empty for body weight)", min_value=0.0,
-                                 max_value=500.0, value=None, step=0.5)
+                                 max_value=500.0, value=None, step=0.5, placeholder="body weight")
         notes = st.text_area("Notes", placeholder="e.g. left side only, felt stiff")
         if st.form_submit_button("Save", type="primary"):
             try:

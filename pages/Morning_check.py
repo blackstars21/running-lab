@@ -30,7 +30,7 @@ def main() -> None:
     with st.form("morning_form"):
         day = st.date_input("Date", value=today())
         soreness = st.slider("Soreness (0 = none, 10 = worst)", 0, 10, 0)
-        hours = st.number_input("Hours slept", min_value=0.0, max_value=24.0, value=None, step=0.5)
+        hours = st.number_input("Hours slept", min_value=0.0, max_value=24.0, value=None, step=0.5, placeholder="e.g. 7.5")
         tired = st.slider("How tired do you feel? (0 = fresh, 10 = exhausted)", 0, 10, 0)
         st.caption("Saving a second time for the same date replaces the first.")
         if st.form_submit_button("Save", type="primary"):

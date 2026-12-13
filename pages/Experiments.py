@@ -63,7 +63,7 @@ def main() -> None:
         question = st.text_input("My question", placeholder="e.g. Does slow lowering help my calf raises?")
         change = st.text_input("The one thing I change", placeholder="e.g. 3 seconds to lower each rep")
         measure = st.text_input("How I will measure it", placeholder="e.g. most calf raises in one set, Sundays")
-        weeks = st.number_input("How long it runs (weeks)", min_value=1, max_value=52, value=None, step=1)
+        weeks = st.number_input("How long it runs (weeks)", min_value=1, max_value=52, value=None, step=1, placeholder="e.g. 6")
         smallest = st.text_input("Smallest difference that would matter to me", placeholder="e.g. 3 more reps")
         st.caption("Save the card first. Once an experiment starts, its card can't be edited.")
         if st.form_submit_button("Save card", type="primary"):

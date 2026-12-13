@@ -122,7 +122,7 @@ def main() -> None:
         day = st.date_input("Run date", value=today())
         pain = st.slider("Pain (0 = none, 10 = worst)", 0, 10, 0)
         where = st.text_input("Where does it hurt?", placeholder="e.g. left knee")
-        km = st.number_input("Kilometre where it started", min_value=0.0, max_value=100.0, value=None, step=0.5)
+        km = st.number_input("Kilometre where it started", min_value=0.0, max_value=100.0, value=None, step=0.5, placeholder="optional, e.g. 3.5")
         shoes = st.text_input("Shoes", value=last_shoes)
         gone = st.radio("Gone by the next morning?", list(GONE_LABELS), format_func=GONE_LABELS.get,
                         horizontal=True)
