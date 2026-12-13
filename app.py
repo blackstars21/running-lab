@@ -881,6 +881,29 @@ def heart_rate_drift(df: pd.DataFrame) -> float | None:
     return float((first - second) / first * 100)
 
 
+def drift_reading(drift: float, speed_cv: float | None = None) -> str:
+    """Plain-English reading of heart-rate drift (%). Under 5% is the usual 'well coupled' mark."""
+    if speed_cv is not None and speed_cv > 0.12:
+        return "Pace varied a lot (intervals, hills or stops), so drift says little about this run."
+    if drift < 3:
+        return "Very little drift: pace and heart rate stayed well matched."
+    if drift <= 5:
+        return "Normal drift for a run of this length."
+    if drift <= 10:
+        return "Above 5%: heart rate rose against pace. Heat, heavy legs or too fast a start can cause this."
+    return "Large drift. Check for heat, dehydration, a late surge or a heart-rate sensor problem."
+
+
+def running_speed_cv(df: pd.DataFrame) -> float | None:
+    """Spread of speed (standard deviation / mean) over the running after the first 5 minutes."""
+    d = df[["time", "speed_ms"]].dropna().sort_values("time")
+    if d.empty:
+        return None
+    seconds = (d["time"] - df["time"].min()).dt.total_seconds()
+    v = d.loc[(seconds >= 300) & (d["speed_ms"] >= 1000 / 660), "speed_ms"]
+    return float(v.std() / v.mean()) if len(v) > 60 and v.mean() > 0 else None
+
+
 def _steady_cadence(df: pd.DataFrame) -> pd.DataFrame | None:
     """One row per second of running: first 5 minutes, walking pace and readings below 140
     steps per minute left out. None if under 15 minutes is left."""
@@ -1487,7 +1510,7 @@ def fit_calibration_model(cal_points: list[dict], target_env: str = "Outdoor",
     resid = y - y_hat
     ss_res = float(np.sum(resid ** 2))
     ss_tot = float(np.sum((y - y.mean()) ** 2))
-    s_err = max(math.sqrt(ss_res / dof), 2.0) if n > 2 else 3.0
+    s_err = max(math.sqrt(ss_res / dof), 4.0) if n > 2 else 5.0  # one test day understates day-to-day swing
     return {
         "order": 1,
         "coeffs": np.array([b1, b0_out if target_env == "Outdoor" else b0_in]),
@@ -1539,7 +1562,17 @@ def fit_heat_model(model: dict | None, meta_by_id: dict[str, dict], half_life_da
     age = (d["t"].max() - d["t"]).dt.total_seconds().to_numpy() / 86400.0
     rec_w = w * 0.5 ** (age / max(half_life_days, 1.0))
     r = float(np.corrcoef(d["dew"], d["a"])[0, 1]) if len(d) > 2 else 0.0
+    # How sure are we? Standard error of the slope (weighted least squares), 90% range and p-value.
+    dof = len(d) - 2
+    res = d["a"].to_numpy() - X @ beta
+    s2 = float(np.sum(w * res ** 2) / dof / np.mean(w))
+    cov = s2 * np.linalg.inv((X * (w / np.mean(w))[:, None]).T @ X)
+    se = float(np.sqrt(max(cov[0, 0], 0.0)))
+    t_stat = slope / se if se > 0 else 0.0
+    p_value = float(2 * stats.t.sf(abs(t_stat), dof)) if se > 0 else 1.0
+    t90 = float(stats.t.ppf(0.95, dof))
     return {
+        "se": se, "p": p_value, "lo90": slope - t90 * se, "hi90": slope + t90 * se,
         "slope_bpm_per_c": float(np.clip(slope, 0.0, 3.0)),
         "raw_slope": slope,
         "dew_ref": float(np.sum(rec_w * d["dew"]) / np.sum(rec_w)),
@@ -1548,6 +1581,31 @@ def fit_heat_model(model: dict | None, meta_by_id: dict[str, dict], half_life_da
         "points": d,
         "intercept": float(beta[1]),
     }
+
+
+def trend_change(earlier, recent, min_recent: int = 3, min_earlier: int = 3) -> dict:
+    """Did easy pace (min/km) change between earlier runs and recent runs?
+
+    Uses the same 95% range as compare_blocks, so a few noisy runs cannot give a confident
+    verdict. Returns seconds per km (positive = faster now) and a verdict:
+    "faster", "slower", "no clear change" or "not enough data".
+    """
+    e = np.asarray(earlier, dtype=float)
+    r = np.asarray(recent, dtype=float)
+    e, r = e[np.isfinite(e)], r[np.isfinite(r)]
+    out = {"verdict": "not enough data", "n_earlier": len(e), "n_recent": len(r)}
+    if len(e) < min_earlier or len(r) < min_recent:
+        return out
+    va, vb = e.var(ddof=1) / len(e), r.var(ddof=1) / len(r)
+    diff = (e.mean() - r.mean()) * 60  # seconds per km, positive = faster now
+    half = 0.0
+    if va + vb > 0:
+        freedom = (va + vb) ** 2 / ((va ** 2 / (len(e) - 1) if va else 0.0) + (vb ** 2 / (len(r) - 1) if vb else 0.0))
+        half = float(stats.t.ppf(0.975, freedom)) * math.sqrt(va + vb) * 60
+    low, high = diff - half, diff + half
+    verdict = "faster" if low > 0 else "slower" if high < 0 else "no clear change"
+    out.update(diff_sec=float(diff), low_sec=float(low), high_sec=float(high), verdict=verdict)
+    return out
 
 
 def predict_hr_from_speed(model: dict, v_kmh):
@@ -1577,7 +1635,9 @@ def predict_speed_from_hr(model: dict, target_hr: float) -> tuple[float | None, 
         if abs(slope) < 1e-5:
             return None, None, None
         mid = (target_hr - icpt) / slope
-        return float(mid), float(mid - s / slope), float(mid + s / slope)
+        lev = 1.0 / max(model["n"], 1) + (mid - model["x_mean"]) ** 2 / max(model["sxx"], 1e-6)
+        half = model["t_crit"] * s * math.sqrt(1.0 + lev) / abs(slope)  # wider away from the data
+        return float(mid), float(mid - half), float(mid + half)
     a, b, cc = c[0], c[1], c[2] - target_hr
     roots = np.roots([a, b, cc])
     real = [float(r.real) for r in roots if abs(r.imag) < 1e-6 and 4.0 <= r.real <= 26.0]
@@ -2250,6 +2310,9 @@ def render_planner(ctx: dict) -> None:
             return
         note = (f"{model['n_runs']} {env_key.lower()} run(s) · {env_df['run_date'].min()} → {env_df['run_date'].max()} · "
                 f"recent runs weighted (half-life {settings['half_life_days']} d)")
+        days_old = (pd.Timestamp.now(tz="UTC") - pd.to_datetime(env_df["time"], utc=True).max()).days
+        if days_old >= 14:
+            note += f" · last {env_key.lower()} run was {days_old} days ago, so this may be out of date"
         if env_key == "Outdoor":
             heat_model = fit_heat_model(model, ctx["meta_by_id"], float(settings["half_life_days"]))
 
@@ -2259,7 +2322,8 @@ def render_planner(ctx: dict) -> None:
         dp_key = f"plan_dew_{slug}"
         if dp_key not in st.session_state:
             st.session_state[dp_key] = float(round(heat_model["dew_ref"]))
-        with st.expander(f"Conditions · dew point {st.session_state[dp_key]:.0f}°C · your heat cost {hs:.1f} bpm/°C"):
+        with st.expander(f"Conditions · dew point {st.session_state[dp_key]:.0f}°C · your heat cost {hs:.1f} bpm/°C"
+                         + (" (rough)" if heat_model["p"] >= 0.1 else "")):
             cc1, cc2 = st.columns([3, 1.3], vertical_alignment="bottom")
             with cc2:
                 if st.button("Use live", key=f"live_dp_{slug}", help="Fetch the current dew point near your last outdoor run", **full_width(st.button)):
@@ -2273,7 +2337,7 @@ def render_planner(ctx: dict) -> None:
             with cc1:
                 st.slider("Expected dew point (°C)", 8.0, 28.0, step=1.0, key=dp_key)
             st.caption(f"Your baseline reflects ~{heat_model['dew_ref']:.0f}°C dew point (recent runs). "
-                       f"Measured from {heat_model['n']} outdoor runs with weather data. "
+                       f"Measured from {heat_model['n']} outdoor runs with weather data (90% range {max(heat_model['lo90'], 0):.1f}–{max(heat_model['hi90'], 0):.1f} bpm/°C). "
                        "SG evenings are typically 23–26°C dew point.")
         model = shift_model(model, hs * (st.session_state[dp_key] - heat_model["dew_ref"]))
 
@@ -2328,7 +2392,7 @@ def render_planner(ctx: dict) -> None:
   <div class="hero-row"><div class="hero-value">{sec_to_pace_str(p_mid)}<span class="hero-unit">/km</span></div>
   <div class="hero-alt">{v_mid:.1f} km/h</div></div>
   {zone_ribbon(zones, target_hr, active_zone_code)}
-  <div class="hero-sub">Typical window <b>{kmh_to_pace_str(v_hi)} – {kmh_to_pace_str(v_lo)} /km</b><br>{esc(z['feel'] if z else 'Walking / warm-up effort')}</div>
+  <div class="hero-sub">Typical window (about 2 days in 3) <b>{kmh_to_pace_str(v_hi)} – {kmh_to_pace_str(v_lo)} /km</b><br>{esc(z['feel'] if z else 'Walking / warm-up effort')}</div>
   <span class="hero-chip">{esc(badge)}</span>{'<span class="hero-chip">Extrapolated beyond your data</span>' if out_of_range else ''}
 </div>""", unsafe_allow_html=True)
         else:
@@ -2357,7 +2421,7 @@ def render_planner(ctx: dict) -> None:
   <div class="hero-row"><div class="hero-value">{hr_mid:.0f}<span class="hero-unit">bpm</span></div>
   <div class="hero-alt">{esc(z['code'] + ' ' + z['name'] if z else 'Below Z1')}</div></div>
   {zone_ribbon(zones, hr_mid, active_zone_code)}
-  <div class="hero-sub">Typical range <b>{hr_lo:.0f} – {hr_hi:.0f} bpm</b> (day-to-day swing included)<br>{esc(z['feel'] if z else 'Very easy')}</div>
+  <div class="hero-sub">Typical range <b>{hr_lo:.0f} – {hr_hi:.0f} bpm</b> (about 2 days in 3, day-to-day swing included)<br>{esc(z['feel'] if z else 'Very easy')}</div>
 </div>""", unsafe_allow_html=True)
 
     cls, dot, title, msg = assess_model_confidence(model)
@@ -2373,6 +2437,8 @@ def render_planner(ctx: dict) -> None:
         if v_lo_z and v_hi_z and v_lo_z > 3:
             main = f"{kmh_to_pace_str(v_hi_z)} – {kmh_to_pace_str(v_lo_z)} /km"
             sub = (f"{v_lo_z:.1f}–{v_hi_z:.1f} km/h · " if env_key == "Indoor" else "") + f"{zz['lo_bpm']}–{zz['hi_bpm']} bpm"
+            if v_hi_z > model["v_max"] + 1.0 or v_lo_z < model["v_min"] - 1.0:
+                sub += " · beyond your data, rough"
         else:
             main, sub = "Needs more data", f"{zz['lo_bpm']}–{zz['hi_bpm']} bpm"
         active = " active" if zz["code"] == active_zone_code else ""
@@ -2496,28 +2562,48 @@ def render_fitness(ctx: dict) -> None:
                 "run_date": meta.get("run_date", ""), "env": env,
                 "easy_pace": speed_kmh_to_pace_sec(v_e) / 60 if v_e > 4 else np.nan,
                 "hard_pace": speed_kmh_to_pace_sec(v_h) / 60 if v_h > 4 else np.nan,
-                "baseline": info["a"], "n": info["n"], "dew": wx.get("dew_c"),
+                "baseline": info["a"], "n": info["n"], "dew": wx.get("dew_c"), "hr_mean": info["hr_mean"],
             })
     if not rows:
         empty_state("Not enough data yet", "Fitness trends appear once you have a few runs with at least 2 minutes of steady running.")
         return
     tr = pd.DataFrame(rows).sort_values("date").reset_index(drop=True)
 
+    # Outdoor runs: take the weather out, so a hot month is not mistaken for lost fitness.
+    hm_trend = fit_heat_model(models.get("Outdoor"), meta_by_id, float(settings["half_life_days"]))
+    tr["easy_adj"] = tr["easy_pace"]
+    adjusted = False
+    if hm_trend is not None and hm_trend["p"] < 0.2:
+        out_mask = (tr["env"] == "Outdoor") & tr["dew"].notna()
+        slope_o = models["Outdoor"]["coeffs"][0]
+        a_adj = tr.loc[out_mask, "baseline"] - hm_trend["slope_bpm_per_c"] * (tr.loc[out_mask, "dew"].astype(float) - hm_trend["dew_ref"])
+        v_adj = (easy_hr - a_adj) / slope_o
+        tr.loc[out_mask, "easy_adj"] = np.where(v_adj > 4, 60.0 / v_adj, np.nan)
+        adjusted = bool(out_mask.any())
+
     # Insight: recent vs earlier within the same environment
     main_env = tr["env"].value_counts().idxmax()
-    e = tr[tr["env"] == main_env].dropna(subset=["easy_pace"])
-    if len(e) >= 5:
-        recent, earlier = e["easy_pace"].iloc[-3:].median(), e["easy_pace"].iloc[-8:-3].median()
-        d = int(round((earlier - recent) * 60))
-        if d > 3:
-            msg = f"Your last 3 {main_env.lower()} runs project <b>{d} s/km faster</b> at {easy_hr} bpm than the runs before them."
-        elif d < -3:
-            msg = (f"Your last 3 {main_env.lower()} runs are <b>{-d} s/km slower</b> at {easy_hr} bpm than before. "
-                   "That's often heat, accumulated fatigue or poor sleep, not lost fitness.")
+    e = tr[tr["env"] == main_env].dropna(subset=["easy_adj"])
+    if len(e) >= 6:
+        # only runs whose own heart rate was near the easy zone: far-away runs are extrapolated
+        used = e[(e["hr_mean"] - easy_hr).abs() <= 25]
+        e = used if len(used) >= 6 else e
+        res = trend_change(e["easy_adj"].iloc[-8:-3], e["easy_adj"].iloc[-3:])
+        wx_note = " (weather taken out)" if adjusted and main_env == "Outdoor" else ""
+        rng = f"{res['low_sec']:+.0f} to {res['high_sec']:+.0f} s/km" if res["verdict"] != "not enough data" else ""
+        if res["verdict"] == "faster":
+            msg = (f"Your last 3 {main_env.lower()} runs project <b>{res['diff_sec']:.0f} s/km faster</b> at {easy_hr} bpm "
+                   f"than the runs before them{wx_note}. The margin of uncertainty ({rng}) stays above zero.")
+        elif res["verdict"] == "slower":
+            msg = (f"Your last 3 {main_env.lower()} runs are <b>{-res['diff_sec']:.0f} s/km slower</b> at {easy_hr} bpm than before{wx_note} "
+                   f"(margin {rng}). That's often fatigue or poor sleep, not lost fitness.")
+        elif res["verdict"] == "no clear change":
+            msg = (f"No clear change in aerobic efficiency at {easy_hr} bpm over your recent {main_env.lower()} runs{wx_note}: "
+                   f"the margin of uncertainty ({rng}, positive = faster) includes zero.")
         else:
-            msg = f"Aerobic efficiency at {easy_hr} bpm has held steady (±3 s/km) over your recent {main_env.lower()} runs."
+            msg = f"Log more {main_env.lower()} runs to unlock trend insights."
     else:
-        msg = f"Log {5 - len(e)} more {main_env.lower()} run(s) to unlock trend insights."
+        msg = f"Not enough data yet: log {6 - len(e)} more {main_env.lower()} run(s) to unlock trend insights."
     st.markdown(f'<div class="insight">{msg}</div>', unsafe_allow_html=True)
 
     fig = go.Figure()
@@ -2555,8 +2641,11 @@ def render_fitness(ctx: dict) -> None:
         hs = hm["slope_bpm_per_c"]
         slope = models["Outdoor"]["coeffs"][0]
         sec_cost = (speed_kmh_to_pace_sec(10.0 - hs / slope) - speed_kmh_to_pace_sec(10.0)) if hs > 0 else 0.0
-        st.markdown(f'<div class="insight">Each <b>+1°C of dew point</b> adds about <b>{hs:.1f} bpm</b> at the same pace, '
-                    f'or about <b>{sec_cost:.0f} s/km</b> slower at the same HR. From {hm["n"]} outdoor runs, r = {hm["r"]:.2f}.</div>',
+        weak = ("" if hm["p"] < 0.1 else
+                " <b>Weak evidence</b>: the true figure could be close to zero, so treat it as a rough guide.")
+        st.markdown(f'<div class="insight">Each <b>+1°C of dew point</b> adds about <b>{hs:.1f} bpm</b> at the same pace '
+                    f'(90% range {max(hm["lo90"], 0):.1f} to {max(hm["hi90"], 0):.1f}), '
+                    f'or about <b>{sec_cost:.0f} s/km</b> slower at the same HR. From {hm["n"]} outdoor runs, r = {hm["r"]:.2f}.{weak}</div>',
                     unsafe_allow_html=True)
         pts = hm["points"]
         fig_h = go.Figure()
@@ -3393,7 +3482,9 @@ def render_lifts(sets: pd.DataFrame | None) -> None:
                                    hovertemplate="%{x|%d %b %Y}<br>%{y:.1f} " + unit + "<extra></extra>"))
         show_chart(style_fig(fig, height=300, legend=False), key="lift_chart")
         if col == "est_1rm":
-            st.caption("Epley estimate from sets of 12 reps or fewer. Body weight is not included.")
+            st.caption("Epley estimate from sets of 12 reps or fewer. Body weight is not included. "
+                       "Estimates are good to roughly 5–10% for sets of 10 or fewer reps and rougher above that, "
+                       "so watch the trend, not single points.")
 
     section("Last 5 workouts")
     recent = sets[(sets["exercise_title"] == name) & sets["start_time"].isin(done["start_time"].tail(5))]
@@ -3469,6 +3560,8 @@ def render_runs(runs: list[dict]) -> None:
     d.metric("Heart-rate drift", "—" if drift is None else f"{drift:.1f}%")
     e.metric("Cadence fade", "—" if fade is None else f"{fade['fade_spm']:.0f} spm")
     st.caption("A dash means there was not enough steady running to measure. Both need 15 minutes after warm-up.")
+    if drift is not None:
+        st.caption(drift_reading(drift, running_speed_cv(points)))
 
     section("Latest 20 runs")
     st.dataframe(pd.DataFrame([{
