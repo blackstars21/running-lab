@@ -64,6 +64,7 @@ from scipy import stats
 from scipy.optimize import isotonic_regression
 
 from log_common import HISTORY_COPY, HISTORY_MARK, PHYSIO_EXERCISES, load_log, restore_history
+from nav import render_nav, render_today
 
 try:
     import fitdecode
@@ -4421,6 +4422,7 @@ def render_report(history: list[dict], runs: list[dict], sets: pd.DataFrame | No
 
 def render_dashboard() -> None:
     st.markdown('<p class="app-title" style="margin-bottom:1rem"><span class="pulse">♥</span>Training dashboard</p>', unsafe_allow_html=True)
+    render_nav("Dashboard")
     render_import()
     sets = load_dashboard_sets()
     history, saved = dashboard_runs()
@@ -4638,6 +4640,13 @@ def main() -> None:
             fn(st.session_state.pop(key))
     for err in st.session_state.pop("flash_err", []) or []:
         st.error(err)
+
+    render_nav("Home")
+    try:
+        morning_entries = load_log(Path("data/ian/morning_log.json"))
+    except (OSError, ValueError):
+        morning_entries = []
+    render_today(pd.Timestamp.now(tz=app_tz()).date(), meta, morning_entries)
 
     with st.expander("Add runs", expanded=not meta and not cal_points):
         render_uploader(store, meta, profile)

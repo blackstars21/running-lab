@@ -12,6 +12,8 @@ from zoneinfo import ZoneInfo
 import requests
 import streamlit as st
 
+from nav import render_nav
+
 # exercises the physio prescribed, shown in the rehab log and the coach prompt
 PHYSIO_EXERCISES = ("Tibialis raises", "Bent-knee calf raises", "Calf raises",
                     "Resistance band ankle turning inwards")
@@ -202,6 +204,7 @@ def start_page(title: str, icon: str, path: Path) -> list[dict]:
     if warning:
         st.warning(warning)
     st.title(title)
+    render_nav(title)
     try:
         entries = load_log(path)
     except (OSError, ValueError):
