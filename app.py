@@ -2988,13 +2988,40 @@ def coach_lifting(today: date) -> list[str]:
     return out
 
 
+def coach_plan(today: date) -> list[str]:
+    """The race, and where this week sits in the plan."""
+    cur = race_week_index(today)
+    out = [f"  Race: {RACE_NAME} on {RACE_DATE.isoformat()} ({(RACE_DATE - today).days} days away), goal under 2:30 "
+           "(7:00 /km). Singapore heat, so most runs are indoors on a treadmill."]
+    if cur is None or today < PLAN_START:
+        return out + [f"  Plan starts {PLAN_START.isoformat()}."]
+    thr, easy, lng, km, tag = RACE_WEEKS[cur]
+    out.append(f"  Plan week {cur + 1} of {len(RACE_WEEKS)}{f' ({tag})' if tag else ''}: threshold {thr}, "
+               f"easy Z2 {easy}, long run {lng}.")
+    return out
+
+
+def coach_pointers(today: date) -> list[str]:
+    """What the dashboard's own 'What to do next' rules say now, with the evidence they used."""
+    history, saved = dashboard_runs()
+    runs = combine_runs(history, saved)
+    day = pd.Timestamp(today)
+    out = next_steps(runs, load_dashboard_sets(), unread_strava_runs(history), day)
+    out += plan_pointers(runs, day)
+    out += recovery_pointers(runs, _coach_log("pain_log.json"), _coach_log("morning_log.json"), day)
+    return [f"  - {line}" for line in out]
+
+
 def coach_context(today: date) -> list[str]:
     """The prompt section covering training, recovery, rehab and experiments."""
     since = (today - timedelta(days=55)).isoformat()
     out = ["", "## 6. The rest of my training, recovery and rehab",
            f"Written on {today.isoformat()}. Logs cover the last 8 weeks. A missing entry means nothing was "
            "recorded, not that nothing happened."]
-    for title, build in (("Running, last 8 weeks", lambda: coach_running(today)),
+    for title, build in (("Race and training plan", lambda: coach_plan(today)),
+                         ("What my dashboard's simple rules say now (rules of thumb, not advice)",
+                          lambda: coach_pointers(today)),
+                         ("Running, last 8 weeks", lambda: coach_running(today)),
                          ("Strength training, this week and the 3 before (working sets)", lambda: coach_lifting(today)),
                          ("After-run pain log", lambda: coach_pain(since)),
                          ("Morning check", lambda: coach_morning(since)),
@@ -3652,13 +3679,128 @@ def next_steps(runs: list[dict], sets: pd.DataFrame | None, unread: list[str], t
     return out
 
 
+def _week_start(day: str) -> str:
+    d = date.fromisoformat(day)
+    return (d - timedelta(days=d.weekday())).isoformat()
+
+
+def recovery_pointers(runs: list[dict], pain: list[dict], morning: list[dict], today: pd.Timestamp) -> list[str]:
+    """Pointers from the pain and morning logs, each with the evidence and a plain "not enough data yet"."""
+    now, start = f"{today:%Y-%m-%d}", f"{today - pd.Timedelta(days=6):%Y-%m-%d}"
+    out = []
+    recent = [e for e in pain if start <= e["date"] <= now]
+    if not pain:
+        out.append("Pain: nothing logged yet, so pain cannot be compared with your distance.")
+    elif not recent:
+        out.append("Pain: no pain entry in the last 7 days.")
+    else:
+        worst = max(e["pain"] for e in recent)
+        stays = [e for e in recent if e.get("gone_next_morning") is False]
+        if stays:
+            out.append(f"Pain: {len(stays)} entr{'y' if len(stays) == 1 else 'ies'} in the last 7 days still there "
+                       "next morning. Your plan says not to increase that week and to tell your physio.")
+        elif worst >= 4:
+            out.append(f"Pain: up to {worst}/10 in the last 7 days. Keep the next run easy and watch it.")
+        else:
+            out.append(f"Pain: at most {worst}/10 in the last 7 days.")
+
+    km: dict[str, float] = {}
+    for m in runs:
+        if m.get("sport") != "walking":
+            wk = _week_start(local_date_str(m["start_time_utc"]))
+            km[wk] = km.get(wk, 0.0) + m["distance_m"] / 1000
+    by_week: dict[str, list[int]] = {}
+    for e in pain:
+        by_week.setdefault(_week_start(e["date"]), []).append(e["pain"])
+    weeks = [w for w in by_week if w in km]
+    if len(weeks) < 6:
+        out.append(f"Pain and distance: not enough data yet ({len(weeks)} of 6 weeks with a pain entry and a run).")
+    else:
+        mid = float(np.median([km[w] for w in weeks]))
+        hi = [np.mean(by_week[w]) for w in weeks if km[w] > mid]
+        lo = [np.mean(by_week[w]) for w in weeks if km[w] <= mid]
+        if hi and lo:
+            gap = float(np.mean(hi) - np.mean(lo))
+            if abs(gap) < 1:
+                out.append(f"Pain and distance: over {len(weeks)} weeks, pain is similar in longer weeks "
+                           f"({np.mean(hi):.1f}/10) and shorter weeks ({np.mean(lo):.1f}/10).")
+            else:
+                word = "higher" if gap > 0 else "lower"
+                out.append(f"Pain and distance: over {len(weeks)} weeks, pain averages {np.mean(hi):.1f}/10 in weeks "
+                           f"above {mid:.0f} km and {np.mean(lo):.1f}/10 below, so {word} in longer weeks. "
+                           "A pattern, not proof.")
+
+    week = [e for e in morning if start <= e["date"] <= now]
+    if len(week) < 3:
+        out.append(f"Sleep and tiredness: not enough data yet ({len(week)} of 3 morning checks in 7 days).")
+    else:
+        sleep = float(np.mean([e["hours_slept"] for e in week]))
+        tired = float(np.mean([e["tiredness"] for e in week]))
+        out.append(f"Sleep and tiredness: averaged {sleep:.1f} h and {tired:.0f}/10 over {len(week)} mornings."
+                   + (" That is short, so favour easy running." if sleep < 6.5 else ""))
+    return out
+
+
+def plan_pointers(runs: list[dict], today: pd.Timestamp) -> list[str]:
+    """This week's race-plan long run against the longest run of the last 7 days."""
+    cur = race_week_index(today.date())
+    if cur is None or today.date() < PLAN_START:
+        return []
+    lng = RACE_WEEKS[cur][2]
+    start = today - pd.Timedelta(days=6)
+    recent = [m["distance_m"] / 1000 for m in runs if m.get("sport") != "walking"
+              and start <= pd.Timestamp(local_date_str(m["start_time_utc"])) <= today]
+    seen = f"your longest run in the last 7 days was {max(recent):.1f} km" if recent else "no run in the last 7 days"
+    return [f"Plan week {cur + 1}: long run {lng}; {seen}."]
+
+
+def record_pointers(path: Path, lines: list[str], today: str) -> list[dict]:
+    """Keep one saved copy of each day's pointers, so they can be looked at again later."""
+    from log_common import push, save_log
+    try:
+        entries = load_log(path)
+    except (OSError, ValueError):
+        return []
+    if lines and not any(e["date"] == today for e in entries):
+        entries = [*entries, {"date": today, "pointers": lines}]
+        save_log(path, entries)
+        push(path)
+    return entries
+
+
+def pointer_review(entry: dict, runs: list[dict], today: pd.Timestamp) -> str:
+    """What happened to running distance in the 7 days after a saved pointer."""
+    day = pd.Timestamp(entry["date"])
+    if today < day + pd.Timedelta(days=7):
+        return "Too soon to review."
+
+    def total(a: pd.Timestamp, b: pd.Timestamp) -> float:
+        return sum(m["distance_m"] / 1000 for m in runs if m.get("sport") != "walking"
+                   and a <= pd.Timestamp(local_date_str(m["start_time_utc"])) <= b)
+    before = total(day - pd.Timedelta(days=6), day)
+    after = total(day + pd.Timedelta(days=1), day + pd.Timedelta(days=7))
+    return f"Distance: {before:.1f} km in the 7 days up to then, {after:.1f} km in the 7 days after."
+
+
 def render_next_steps(runs: list[dict], sets: pd.DataFrame | None) -> None:
     section("What to do next")
     today = pd.Timestamp(local_date_str(pd.Timestamp.now(tz="UTC")))
-    for line in next_steps(runs, sets, unread_strava_runs(runs), today):
+    lines = next_steps(runs, sets, unread_strava_runs(runs), today)
+    try:
+        lines += plan_pointers(runs, today)
+        lines += recovery_pointers(runs, _coach_log("pain_log.json"), _coach_log("morning_log.json"), today)
+    except (OSError, ValueError, KeyError, TypeError):
+        lines.append("Pain, sleep and plan pointers could not be read.")
+    for line in lines:
         st.markdown(f'<div class="insight">{esc(line)}</div>', unsafe_allow_html=True)
-    st.caption("Compares the last 7 days with the 4 weeks before. The 10% and 30% limits are rules of thumb, "
-               "not firm limits, and it knows nothing about pain, sleep or illness.")
+    st.caption("Compares the last 7 days with the 4 weeks before, then your logs. The 10% and 30% limits are rules "
+               "of thumb, not firm limits. Links between pain and distance need several weeks of logs and show a "
+               "pattern, not a cause.")
+    kept = record_pointers(DATA_ROOT / OWNER.lower() / "pointer_log.json", lines, f"{today:%Y-%m-%d}")
+    if len(kept) > 1:
+        with st.expander("Past pointers and what followed"):
+            for e in reversed(kept[:-1][-8:]):
+                st.markdown(f"**{e['date']}**  \n" + "  \n".join(e["pointers"]) + f"  \n*{pointer_review(e, runs, today)}*")
 
 
 @st.cache_data(max_entries=4, show_spinner="Reading your long runs…")

@@ -15,7 +15,7 @@ import streamlit as st
 # exercises the physio prescribed, shown in the rehab log and the coach prompt
 PHYSIO_EXERCISES = ("Tibialis raises", "Bent-knee calf raises", "Calf raises",
                     "Resistance band ankle turning inwards")
-SYNCED_FILES = {"experiments.json", "pain_log.json", "morning_log.json", "rehab_log.json"}  # copied to GitHub
+SYNCED_FILES = {"experiments.json", "pain_log.json", "morning_log.json", "rehab_log.json", "pointer_log.json"}  # copied to GitHub
 RECHECK_SECONDS = 60  # how long a log read from GitHub is trusted before asking again
 _checked: dict[str, float] = {}
 

@@ -78,7 +78,7 @@ class RestoreHistoryTest(unittest.TestCase):
 class SyncedLogsTest(unittest.TestCase):
     def test_every_log_is_copied_to_github(self):
         self.assertEqual(log_common.SYNCED_FILES,
-                         {"experiments.json", "pain_log.json", "morning_log.json", "rehab_log.json"})
+                         {"experiments.json", "pain_log.json", "morning_log.json", "rehab_log.json", "pointer_log.json"})
 
     def test_morning_entries_without_an_id_merge_by_date(self):
         was = [{"date": "2026-12-01", "soreness": 1}]
