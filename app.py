@@ -4618,6 +4618,13 @@ def render_race() -> None:
 # ---------------------------------------------------------------------------
 # App entry point
 # ---------------------------------------------------------------------------
+@st.fragment
+def sun_mode_toggle():
+    """Sun mode switch. A fragment, so flipping it only redraws itself, not the whole page."""
+    if st.toggle("Sun mode", value=False, key="sun_mode", help="Brighter text and stronger edges for reading in direct sunlight."):
+        st.markdown(SUN_CSS, unsafe_allow_html=True)
+
+
 def main() -> None:
     st.set_page_config(page_title="HR ↔ Pace Lab", page_icon="🫀", layout="centered", initial_sidebar_state="collapsed")
     st.markdown(CSS, unsafe_allow_html=True)
@@ -4652,8 +4659,7 @@ def main() -> None:
                     f'{len(meta)} runs · {len(cal_points)} cal stages · {sync_txt}</div>', unsafe_allow_html=True)
     with sub_r:
         engineer = st.toggle("Engineer", value=False, key="engineer_mode")
-        if st.toggle("Sun mode", value=False, key="sun_mode", help="Brighter text and stronger edges for reading in direct sunlight."):
-            st.markdown(SUN_CSS, unsafe_allow_html=True)
+        sun_mode_toggle()
 
     if fitdecode is None:
         st.warning("`fitdecode` isn't installed, so .fit uploads are disabled. Add it to requirements.txt.")
