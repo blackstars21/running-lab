@@ -4363,7 +4363,8 @@ def render_race() -> None:
                     f'<div><span>Long</span>{esc(lng)}</div>')
         out.append(f'<div class="rc-week{state}"><div class="rc-wk"><b>W{i + 1}</b><span>{start.day} {start:%b}</span></div>'
                    f'<div class="rc-body">{body}{tag_html}</div></div>')
-    st.markdown("".join(out), unsafe_allow_html=True)
+    with st.expander("Show all 14 weeks", expanded=False):  # long scroll on a phone: tucked away
+        st.markdown("".join(out), unsafe_allow_html=True)
 
     section("Race day")
     st.markdown(
