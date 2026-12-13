@@ -69,3 +69,25 @@ class ModelHonestyTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DriftReadingTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = load_app_functions()
+
+    def test_readings(self):
+        read = self.app["drift_reading"]
+        self.assertIn("well matched", read(1.0))
+        self.assertIn("Normal", read(4.0))
+        self.assertIn("Above 5%", read(7.0))
+        self.assertIn("Large", read(15.0))
+        self.assertIn("varied a lot", read(2.0, 0.3))
+
+    def test_speed_spread(self):
+        n = 900
+        t = pd.date_range("2026-12-01", periods=n, freq="s", tz="UTC")
+        steady = pd.DataFrame({"time": t, "speed_ms": 3.0})
+        surging = pd.DataFrame({"time": t, "speed_ms": np.where((np.arange(n) // 60) % 2, 4.5, 2.5)})
+        self.assertLess(self.app["running_speed_cv"](steady), 0.01)
+        self.assertGreater(self.app["running_speed_cv"](surging), 0.2)

@@ -881,6 +881,29 @@ def heart_rate_drift(df: pd.DataFrame) -> float | None:
     return float((first - second) / first * 100)
 
 
+def drift_reading(drift: float, speed_cv: float | None = None) -> str:
+    """Plain-English reading of heart-rate drift (%). Under 5% is the usual 'well coupled' mark."""
+    if speed_cv is not None and speed_cv > 0.12:
+        return "Pace varied a lot (intervals, hills or stops), so drift says little about this run."
+    if drift < 3:
+        return "Very little drift: pace and heart rate stayed well matched."
+    if drift <= 5:
+        return "Normal drift for a run of this length."
+    if drift <= 10:
+        return "Above 5%: heart rate rose against pace. Heat, heavy legs or too fast a start can cause this."
+    return "Large drift. Check for heat, dehydration, a late surge or a heart-rate sensor problem."
+
+
+def running_speed_cv(df: pd.DataFrame) -> float | None:
+    """Spread of speed (standard deviation / mean) over the running after the first 5 minutes."""
+    d = df[["time", "speed_ms"]].dropna().sort_values("time")
+    if d.empty:
+        return None
+    seconds = (d["time"] - df["time"].min()).dt.total_seconds()
+    v = d.loc[(seconds >= 300) & (d["speed_ms"] >= 1000 / 660), "speed_ms"]
+    return float(v.std() / v.mean()) if len(v) > 60 and v.mean() > 0 else None
+
+
 def _steady_cadence(df: pd.DataFrame) -> pd.DataFrame | None:
     """One row per second of running: first 5 minutes, walking pace and readings below 140
     steps per minute left out. None if under 15 minutes is left."""
@@ -3505,6 +3528,8 @@ def render_runs(runs: list[dict]) -> None:
     d.metric("Heart-rate drift", "—" if drift is None else f"{drift:.1f}%")
     e.metric("Cadence fade", "—" if fade is None else f"{fade['fade_spm']:.0f} spm")
     st.caption("A dash means there was not enough steady running to measure. Both need 15 minutes after warm-up.")
+    if drift is not None:
+        st.caption(drift_reading(drift, running_speed_cv(points)))
 
     section("Latest 20 runs")
     st.dataframe(pd.DataFrame([{
