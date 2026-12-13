@@ -53,7 +53,7 @@ def render_nav(current: str) -> None:
             st.page_link(path, label=label, disabled=label == current)
     # Bring the current page's pill into view when the row is wider than the screen.
     st.html("<script>let n=0;const t=setInterval(()=>{const e=document.querySelector('.st-key-navrow a[disabled], .st-key-navrow button:disabled');"
-            "const r=e&&e.closest('.st-key-navrow');if(r&&r.scrollWidth>r.clientWidth){r.scrollLeft=e.getBoundingClientRect().left-r.getBoundingClientRect().left-16;}"
+            "const r=e&&e.closest('.st-key-navrow');if(r&&r.scrollWidth>r.clientWidth){r.scrollLeft=Math.max(0,e.getBoundingClientRect().right-r.getBoundingClientRect().right+r.scrollLeft+40);}"
             "if(++n>8)clearInterval(t);},150);</script>", unsafe_allow_javascript=True)
 
 
