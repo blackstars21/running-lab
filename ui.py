@@ -49,6 +49,8 @@ div[data-testid="stFileUploader"] section { padding: .7rem; border-radius: 10px;
 .stApp .app-title { font-family: var(--display) !important; font-size: 1.55rem !important; font-weight: 700; letter-spacing: .01em; margin: 0; line-height: 1; white-space: nowrap; }
 .app-title .pulse { color: #F0624D; font-size: 1.15rem; margin-right: 4px; vertical-align: 2px; }
 [data-testid="stMarkdownContainer"]:has(.app-sub), [data-testid="stMarkdownContainer"]:has(.app-title) { margin-bottom: 0; }
+.st-key-modes { margin: .1rem 0 .2rem; }
+.st-key-modes label p { font-size: .8rem; }
 .app-sub { font-size: .76rem; color: var(--steel); margin: 0; line-height: 1.35; }
 .sync-dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:6px; vertical-align: middle; }
 
@@ -166,13 +168,16 @@ div[data-testid="stTabs"] [role="tab"][aria-selected="false"] p { color: var(--s
 .conf-high { --cc: #6FD39A; } .conf-med { --cc: #F2B84B; } .conf-low { --cc: #F0624D; }
 
 /* ---- zone ladder ---- */
-.zone { display:flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--surface);
+.zone { flex-wrap: wrap; display:flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--surface);
   border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin-bottom: 6px; }
 .zone.active { background: var(--raise); border-color: var(--zc); }
 .zone-name { display:flex; align-items:center; gap: 8px; font-size: .92rem; font-weight: 600; color: var(--chalk); }
 .zone-name::before { content: ""; flex: 0 0 auto; width: 10px; height: 10px; border-radius: 3px; background: var(--zc); }
 .zone-desc { font-size: .76rem; color: var(--steel); margin-top: 1px; line-height: 1.35; padding-left: 18px; }
-.zone-right { text-align: right; white-space: nowrap; }
+.zone > div:first-child { flex: 1 1 10rem; min-width: 0; }
+.zone-right { text-align: right; flex: 0 0 auto; margin-left: auto; }
+.zone-pace { white-space: nowrap; }
+.zone-hr { max-width: 9.5rem; margin-left: auto; }
 .zone-pace { font-family: var(--display) !important; font-size: 1.3rem; font-weight: 600; color: var(--chalk); font-variant-numeric: tabular-nums; letter-spacing: .01em; line-height: 1.15; }
 .zone-hr { font-size: .74rem; color: var(--steel); font-variant-numeric: tabular-nums; }
 

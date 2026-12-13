@@ -18,7 +18,7 @@ PAGE_TITLES = {"Morning check": "Morning", "After-run pain log": "Pain", "Rehab 
 PAGE_FILES = [("Morning", "pages/Morning_check.py"), ("Pain", "pages/Pain_log.py"),
               ("Rehab", "pages/Rehab_log.py"), ("Experiments", "pages/Experiments.py")]
 PAGE_ADDRESS = dict(LINKS)
-NAV_CSS = "<style>.st-key-navrow{gap:.35rem}.st-key-navrow [data-testid=stPageLink] a{border:1px solid rgba(250,250,250,.2);border-radius:999px;padding:.1rem .7rem;min-height:2rem}.st-key-navrow [data-testid=stBaseButton-secondary],.st-key-navrow [data-testid=stBaseButton-primary]{border-radius:999px;padding:.1rem .7rem;min-height:2rem}</style>"
+NAV_CSS = "<style>.st-key-navrow{gap:.35rem;flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 92%,transparent);mask-image:linear-gradient(90deg,#000 92%,transparent);padding-right:1.2rem}.st-key-navrow>*{flex:0 0 auto}.st-key-navrow [data-testid=stPageLink] a{border:1px solid rgba(250,250,250,.2);border-radius:999px;padding:.1rem .7rem;min-height:2rem}.st-key-navrow [data-testid=stBaseButton-secondary],.st-key-navrow [data-testid=stBaseButton-primary]{border-radius:999px;padding:.1rem .7rem;min-height:2rem}</style>"
 _OLD_NAV_CSS = ("<style>.navrow{display:flex;flex-wrap:wrap;gap:.35rem .5rem;margin:.2rem 0 .8rem}"
            ".navrow a,.navrow b{padding:.2rem .65rem;border-radius:999px;font-size:.85rem;text-decoration:none;"
            "border:1px solid #2a3238;color:inherit}.navrow b{background:#ECEAE4;color:#0F1316;border-color:#ECEAE4}</style>")

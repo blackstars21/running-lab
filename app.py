@@ -4471,13 +4471,11 @@ def main() -> None:
         clean_all = build_clean_dataset(store, meta, settings)
     zones = build_hr_zones(int(settings["hr_max"]), int(settings["hr_rest"]))
 
-    sub_l, sub_r = st.columns([2.3, 1], vertical_alignment="center")
-    with sub_l:
-        dot = "#6FD39A" if store.gh.enabled else "#F2B84B"
-        sync_txt = "GitHub sync" if store.gh.enabled else "On-device only"
-        st.markdown(f'<span class="keep-row"></span><div class="app-sub"><span class="sync-dot" style="background:{dot}"></span>{esc(profile)} · '
-                    f'{len(meta)} runs · {len(cal_points)} cal stages · {sync_txt}</div>', unsafe_allow_html=True)
-    with sub_r:
+    dot = "#6FD39A" if store.gh.enabled else "#F2B84B"
+    sync_txt = "GitHub sync" if store.gh.enabled else "On-device only"
+    st.markdown(f'<div class="app-sub"><span class="sync-dot" style="background:{dot}"></span>{esc(profile)} · '
+                f'{len(meta)} runs · {len(cal_points)} cal stages · {sync_txt}</div>', unsafe_allow_html=True)
+    with st.container(horizontal=True, gap="medium", key="modes"):
         engineer = st.toggle("Engineer", value=False, key="engineer_mode")
         sun_mode_toggle()
 
