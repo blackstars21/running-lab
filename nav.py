@@ -87,12 +87,24 @@ def today_lines(today: date, meta: list[dict], morning: list[dict]) -> list[tupl
     return out
 
 
+TODAY_CSS = ("<style>.st-key-today [data-testid=stMarkdownContainer] p{font-size:.9rem}"
+             ".st-key-today_actions{flex-wrap:wrap}"
+             ".st-key-today_actions [data-testid=stPageLink] a{border:1px solid rgba(236,234,228,.22);border-radius:10px;"
+             "min-height:2.5rem;padding:.3rem .9rem;justify-content:center}"
+             ".st-key-today_actions button{min-height:2.5rem}</style>")
+
+
 def render_today(today: date, meta: list[dict], morning: list[dict]) -> None:
-    with st.container(border=True):
+    st.markdown(TODAY_CSS, unsafe_allow_html=True)
+    with st.container(border=True, key="today"):
         st.markdown("**Today**")
+        pages = []
         for icon, text, page in today_lines(today, meta, morning):
             st.markdown(f"{icon} {text}")
             if page:
+                pages.append(page)
+        with st.container(horizontal=True, key="today_actions"):
+            for page in pages:
                 st.page_link(dict(PAGE_FILES)[page], label=f"Open {page.lower()} check" if page == "Morning" else f"Open {page.lower()}")
-        st.button("Open the dashboard", key="today_dash", on_click=_go_app, args=("dashboard",),
-                  help="What to do next, the weekly report and lifting.")
+            st.button("Open the dashboard", key="today_dash", on_click=_go_app, args=("dashboard",),
+                      help="What to do next, the weekly report and lifting.")
