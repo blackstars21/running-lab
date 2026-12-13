@@ -15,18 +15,42 @@ LINKS = [
     ("Experiments", "./Experiments"),
 ]
 PAGE_TITLES = {"Morning check": "Morning", "After-run pain log": "Pain", "Rehab log": "Rehab"}
+PAGE_FILES = [("Morning", "pages/Morning_check.py"), ("Pain", "pages/Pain_log.py"),
+              ("Rehab", "pages/Rehab_log.py"), ("Experiments", "pages/Experiments.py")]
 PAGE_ADDRESS = dict(LINKS)
-NAV_CSS = ("<style>.navrow{display:flex;flex-wrap:wrap;gap:.35rem .5rem;margin:.2rem 0 .8rem}"
+NAV_CSS = "<style>.st-key-navrow{gap:.35rem}.st-key-navrow [data-testid=stPageLink] a{border:1px solid rgba(250,250,250,.2);border-radius:999px;padding:.1rem .7rem;min-height:2rem}.st-key-navrow [data-testid=stBaseButton-secondary],.st-key-navrow [data-testid=stBaseButton-primary]{border-radius:999px;padding:.1rem .7rem;min-height:2rem}</style>"
+_OLD_NAV_CSS = ("<style>.navrow{display:flex;flex-wrap:wrap;gap:.35rem .5rem;margin:.2rem 0 .8rem}"
            ".navrow a,.navrow b{padding:.2rem .65rem;border-radius:999px;font-size:.85rem;text-decoration:none;"
            "border:1px solid #2a3238;color:inherit}.navrow b{background:#ECEAE4;color:#0F1316;border-color:#ECEAE4}</style>")
 
 
+def _go_app(view: str | None) -> None:
+    """Button callback: open the home page or the dashboard without reloading the browser page."""
+    if not st.session_state.get("_on_main_app"):
+        st.session_state["_open_view"] = view  # switch_page drops the address options, so carry the choice here
+        st.switch_page("app.py")
+    elif view:
+        st.query_params["view"] = view
+    elif "view" in st.query_params:
+        del st.query_params["view"]
+
+
+def _nav_button(label: str, view: str | None, current: str, key: str) -> None:
+    st.button(label, key=key, type="primary" if label == current else "secondary",
+              disabled=label == current, on_click=_go_app, args=(view,))
+
+
 def render_nav(current: str) -> None:
-    """A row of links to every part of the app, so nothing hides behind the closed side menu."""
+    """A row of buttons to every part of the app, so nothing hides behind the closed side menu.
+    Uses Streamlit's own navigation (no full browser reload, unlike plain links)."""
     current = PAGE_TITLES.get(current, current)
-    items = "".join(f"<b>{label}</b>" if label == current else f'<a href="{href}" target="_self">{label}</a>'
-                    for label, href in LINKS)
-    st.markdown(f'{NAV_CSS}<div class="navrow">{items}</div>', unsafe_allow_html=True)
+    st.session_state["_on_main_app"] = current in ("Home", "Dashboard")
+    st.markdown(NAV_CSS, unsafe_allow_html=True)
+    with st.container(horizontal=True, gap="xsmall", key="navrow"):
+        _nav_button("Home", None, current, "nav_home")
+        _nav_button("Dashboard", "dashboard", current, "nav_dash")
+        for label, path in PAGE_FILES:
+            st.page_link(path, label=label, disabled=label == current)
 
 
 def day_word(days: int) -> str:
@@ -63,6 +87,8 @@ def render_today(today: date, meta: list[dict], morning: list[dict]) -> None:
     with st.container(border=True):
         st.markdown("**Today**")
         for icon, text, page in today_lines(today, meta, morning):
-            link = f" [Open]({PAGE_ADDRESS[page]})" if page else ""
-            st.markdown(f"{icon} {text}{link}")
-        st.markdown("[Open the dashboard](./?view=dashboard) for what to do next, the weekly report and lifting.")
+            st.markdown(f"{icon} {text}")
+            if page:
+                st.page_link(dict(PAGE_FILES)[page], label=f"Open {page.lower()} check" if page == "Morning" else f"Open {page.lower()}")
+        st.button("Open the dashboard", key="today_dash", on_click=_go_app, args=("dashboard",),
+                  help="What to do next, the weekly report and lifting.")

@@ -4637,6 +4637,9 @@ def main() -> None:
     hyd = _hydrate_once(slug, meta_file.stat().st_mtime_ns if meta_file.exists() else 0)
     if GitHubSync().enabled and not (DATA_ROOT / slug / ".pulled").exists():
         _hydrate_once.clear()  # GitHub wasn't reached: try again next time
+    wanted = st.session_state.pop("_open_view", None)  # set by the nav buttons when coming from another page
+    if wanted:
+        st.query_params["view"] = wanted
     if st.query_params.get("view") == "dashboard":
         render_dashboard()
         return
