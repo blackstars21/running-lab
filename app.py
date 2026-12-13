@@ -3037,17 +3037,17 @@ def render_data(ctx: dict) -> None:
     section(f"{ctx['profile']}'s settings")
     observed_max = max((m.get("max_hr") or 0) for m in meta) if meta else 0
     with st.form(f"settings_form_{slug}", border=True):
-        c1, c2 = st.columns(2)
-        with c1:
-            hr_max = st.number_input("Max HR", 140, 230, int(settings["hr_max"]), 1,
-                                     help=f"Highest HR seen in your uploads: {observed_max} bpm" if observed_max else None)
-            hl_opts = [7, 14, 21, 42, 90]
-            half_life = st.selectbox("Fitness memory", hl_opts, index=hl_opts.index(settings["half_life_days"]) if settings["half_life_days"] in hl_opts else 2,
-                                     format_func=lambda d: f"{d} days half-life", help="How quickly older runs fade from 'current fitness'.")
-        with c2:
-            hr_rest = st.number_input("Resting HR", 30, 100, int(settings["hr_rest"]), 1)
-            heat = st.slider("Fallback heat offset (+bpm)", 0.0, 25.0, float(settings["manual_heat_offset_bpm"]), 1.0,
-                             help="Used only when your calibration lacks indoor or outdoor stages.")
+        r1a, r1b = st.columns(2)
+        hr_max = r1a.number_input("Max HR", 140, 230, int(settings["hr_max"]), 1,
+                                  help=f"Highest HR seen in your uploads: {observed_max} bpm" if observed_max else "Your highest heart rate in beats per minute.")
+        hr_rest = r1b.number_input("Resting HR", 30, 100, int(settings["hr_rest"]), 1,
+                                   help="Lowest heart rate when calm, such as on waking.")
+        r2a, r2b = st.columns(2)
+        hl_opts = [7, 14, 21, 42, 90]
+        half_life = r2a.selectbox("Fitness memory", hl_opts, index=hl_opts.index(settings["half_life_days"]) if settings["half_life_days"] in hl_opts else 2,
+                                  format_func=lambda d: f"{d} days half-life", help="How quickly older runs fade from 'current fitness'.")
+        heat = r2b.slider("Heat offset (+bpm)", 0.0, 25.0, float(settings["manual_heat_offset_bpm"]), 1.0,
+                          help="Fallback, used only when your calibration lacks indoor or outdoor stages.")
         adv = dict(settings)
         if eng:
             st.markdown("**Signal processing & regression**")
