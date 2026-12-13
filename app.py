@@ -2310,6 +2310,9 @@ def render_planner(ctx: dict) -> None:
             return
         note = (f"{model['n_runs']} {env_key.lower()} run(s) · {env_df['run_date'].min()} → {env_df['run_date'].max()} · "
                 f"recent runs weighted (half-life {settings['half_life_days']} d)")
+        days_old = (pd.Timestamp.now(tz="UTC") - pd.to_datetime(env_df["time"], utc=True).max()).days
+        if days_old >= 14:
+            note += f" · last {env_key.lower()} run was {days_old} days ago, so this may be out of date"
         if env_key == "Outdoor":
             heat_model = fit_heat_model(model, ctx["meta_by_id"], float(settings["half_life_days"]))
 
@@ -3452,7 +3455,9 @@ def render_lifts(sets: pd.DataFrame | None) -> None:
                                    hovertemplate="%{x|%d %b %Y}<br>%{y:.1f} " + unit + "<extra></extra>"))
         show_chart(style_fig(fig, height=300, legend=False), key="lift_chart")
         if col == "est_1rm":
-            st.caption("Epley estimate from sets of 12 reps or fewer. Body weight is not included.")
+            st.caption("Epley estimate from sets of 12 reps or fewer. Body weight is not included. "
+                       "Estimates are good to roughly 5–10% for sets of 10 or fewer reps and rougher above that, "
+                       "so watch the trend, not single points.")
 
     section("Last 5 workouts")
     recent = sets[(sets["exercise_title"] == name) & sets["start_time"].isin(done["start_time"].tail(5))]
