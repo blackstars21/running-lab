@@ -16,5 +16,14 @@
     "reps": 23,
     "weight_kg": null,
     "notes": "25 then 23"
+  },
+  {
+    "id": "4ab6926090e74a99afff009d44d70dcd",
+    "date": "2026-12-13",
+    "exercise": "Tibialis raises",
+    "sets": 2,
+    "reps": 13,
+    "weight_kg": null,
+    "notes": "15 then 13"
   }
 ]
