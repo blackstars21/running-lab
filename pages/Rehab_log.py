@@ -55,9 +55,10 @@ def main() -> None:
             else:
                 save_and_refresh(LOG_PATH, entries + [entry])
 
-    if not entries:
-        return
     st.subheader("History")
+    if not entries:
+        st.caption("No exercises logged yet. Saved entries appear here.")
+        return
     newest = sorted(entries, key=lambda e: e["date"], reverse=True)
     st.dataframe([{"Date": e["date"], "Exercise": e["exercise"], "Sets": e["sets"], "Reps": e["reps"],
                    "kg": e["weight_kg"], "Notes": e["notes"]} for e in newest], hide_index=True)

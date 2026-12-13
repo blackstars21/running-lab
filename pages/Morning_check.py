@@ -41,9 +41,10 @@ def main() -> None:
             else:
                 save_and_refresh(LOG_PATH, put_entry(entries, entry))
 
-    if not entries:
-        return
     st.subheader("History")
+    if not entries:
+        st.caption("No mornings logged yet. Saved entries appear here.")
+        return
     st.dataframe([{"Date": e["date"], "Soreness": e["soreness"], "Hours slept": e["hours_slept"],
                    "Tiredness": e["tiredness"]} for e in reversed(entries)], hide_index=True)
     delete_box(LOG_PATH, entries, "date", lambda e: e["date"])

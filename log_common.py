@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 import requests
 import streamlit as st
 
+import ui
 from nav import render_nav
 
 # exercises the physio prescribed, shown in the rehab log and the coach prompt
@@ -197,13 +198,11 @@ def save_log(path: Path, entries: list[dict]) -> None:
 def start_page(title: str, icon: str, path: Path) -> list[dict]:
     """Page set-up shared by the logs. Returns the saved entries."""
     st.set_page_config(page_title=title, page_icon=icon, layout="centered")
-    # dark text on the light primary button, as in the main app
-    st.markdown('<style>[data-testid^="stBaseButton-primary"], [data-testid^="stBaseButton-primary"] p '
-                '{ color: #0F1316 !important; font-weight: 600; }</style>', unsafe_allow_html=True)
+    ui.style()
     warning = restore_history()
     if warning:
         st.warning(warning)
-    st.title(title)
+    ui.title(title)
     render_nav(title)
     try:
         entries = load_log(path)

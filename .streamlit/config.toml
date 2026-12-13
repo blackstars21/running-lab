@@ -5,5 +5,9 @@ backgroundColor = "#0F1316"
 secondaryBackgroundColor = "#171C21"
 textColor = "#ECEAE4"
 
+[client]
+showSidebarNavigation = false
+toolbarMode = "minimal"
+
 [server]
 maxUploadSize = 60

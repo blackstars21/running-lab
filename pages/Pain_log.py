@@ -136,6 +136,7 @@ def main() -> None:
                 save_and_refresh(LOG_PATH, entries + [entry])
 
     if not entries:
+        st.caption("No runs logged yet. Your history and pain chart appear here.")
         return
     pain_chart(entries)
     st.subheader("History")

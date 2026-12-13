@@ -63,6 +63,7 @@ from plotly.subplots import make_subplots
 from scipy import stats
 from scipy.optimize import isotonic_regression
 
+import ui
 from log_common import HISTORY_COPY, HISTORY_MARK, PHYSIO_EXERCISES, load_log, restore_history
 from nav import render_nav, render_today
 
@@ -1962,190 +1963,6 @@ def build_ai_analysis_bundle(
 # ===========================================================================
 # ======================  UI LAYER (Streamlit)  ==============================
 # ===========================================================================
-CSS = """
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap');
-:root { --bg:#0F1316; --surface:#171C21; --raise:#1E252B; --line:rgba(236,234,228,.10); --chalk:#ECEAE4;
-  --steel:#8D98A3; --dim:#B4BCC4; --display:'Barlow Condensed','Arial Narrow',sans-serif; }
-html, body, .stApp, :where(.stApp) :where(p, label, li, input, textarea, button, small, div, span) {
-  font-family: 'IBM Plex Sans', system-ui, -apple-system, sans-serif; }
-.stApp [data-testid="stIconMaterial"], .stApp [class*="material"] { font-family: 'Material Symbols Rounded' !important; }
-header[data-testid="stHeader"] { background: transparent; }
-.stAppDeployButton, [data-testid="stStatusWidget"] { display: none; }
-.block-container { padding: 2.6rem 1rem 6.5rem 1rem; max-width: 760px; }
-:focus-visible { outline: 2px solid var(--chalk) !important; outline-offset: 2px; }
-
-/* ---- type ---- */
-[data-testid="stMetricValue"], [data-testid="stMetricValue"] div { font-family: var(--display) !important; font-weight: 600; letter-spacing: .01em; font-variant-numeric: tabular-nums; }
-[data-testid="stMetricLabel"] p { font-size: .8rem; color: var(--steel); }
-[data-testid="stWidgetLabel"] p, .stSlider label p { font-size: .84rem; color: var(--dim); }
-[data-testid="stCaptionContainer"] { color: var(--steel); line-height: 1.5; }
-[data-testid="stExpander"] details { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
-[data-testid="stExpander"] summary p { font-weight: 500; font-size: .92rem; }
-div[data-testid="stFileUploader"] section { padding: .7rem; border-radius: 10px; background: var(--surface); }
-[data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primary"] p { color: var(--bg) !important; font-weight: 600; }
-[data-testid="stBaseButton-primary"]:disabled { opacity: .45; }
-.stButton button, .stDownloadButton button { border-radius: 10px; font-weight: 500; min-height: 2.75rem; }
-[data-testid="stSlider"] { padding-top: .1rem; }
-[data-baseweb="slider"] div[role="slider"] { width: 22px; height: 22px; }
-[data-testid="stSegmentedControl"] button, [data-testid="stPills"] button { min-height: 2.5rem; }
-[data-testid="stElementContainer"]:has([data-testid="stButtonGroup"]) { width: 100% !important; }
-[data-testid="stButtonGroup"], [data-testid="stButtonGroup"] > div { width: 100%; max-width: none !important; }
-[data-testid="stButtonGroup"] button[aria-checked="true"], [data-testid="stButtonGroup"] button[aria-pressed="true"] { background: var(--chalk) !important; border-color: var(--chalk) !important; }
-[data-testid="stButtonGroup"] button[aria-checked="true"] *, [data-testid="stButtonGroup"] button[aria-pressed="true"] * { color: var(--bg) !important; font-weight: 600; }
-[data-testid="stButtonGroup"] [role="radiogroup"] { width: 100%; flex-wrap: nowrap; }
-[data-testid="stButtonGroup"] button { flex: 1 1 auto; min-width: 0; justify-content: center; white-space: nowrap; }
-[class*="st-key-zone_pill"] [data-testid="stButtonGroup"] > div, [class*="st-key-zone_pill"] [role="radiogroup"], [class*="st-key-zone_pill"] [role="group"] {
-  flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; gap: .4rem; }
-[class*="st-key-zone_pill"] button { flex: 0 0 auto; }
-[data-testid="stButtonGroup"] button { min-height: 2.6rem; }
-
-/* ---- header ---- */
-.stApp .app-title { font-family: var(--display) !important; font-size: 1.55rem !important; font-weight: 700; letter-spacing: .01em; margin: 0; line-height: 1; white-space: nowrap; }
-.app-title .pulse { color: #F0624D; font-size: 1.15rem; margin-right: 4px; vertical-align: 2px; }
-.app-sub { font-size: .76rem; color: var(--steel); margin: 0; line-height: 1.35; }
-.sync-dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:6px; vertical-align: middle; }
-
-/* keep marked column rows side by side on phones */
-div[data-testid="stHorizontalBlock"]:has(.keep-row), div[data-testid="stHorizontalBlock"]:has([data-testid="stNumberInput"]) { flex-wrap: nowrap !important; gap: .6rem !important; }
-div[data-testid="stHorizontalBlock"]:has(.keep-row) > div[data-testid="stColumn"], div[data-testid="stHorizontalBlock"]:has([data-testid="stNumberInput"]) > div[data-testid="stColumn"] { min-width: 0 !important; flex: 1 1 0 !important; }
-div[data-testid="stHorizontalBlock"]:has([data-testid="stMetric"]) { flex-wrap: nowrap !important; gap: .5rem !important; }
-div[data-testid="stHorizontalBlock"]:has([data-testid="stMetric"]) > div[data-testid="stColumn"] { min-width: 0 !important; flex: 1 1 0 !important; }
-[data-testid="stMetricValue"] { font-size: 1.55rem !important; white-space: normal; }
-[data-testid="stMetricLabel"] p { white-space: normal; line-height: 1.25; }
-.keep-row { display:none; }
-
-/* ---- tabs: thumb-reach bar at the bottom ---- */
-div[data-testid="stTabs"] [role="tablist"] { position: fixed; left: 0; right: 0; bottom: 0; z-index: 999;
-  background: rgba(15,19,22,.94); backdrop-filter: blur(10px); border-top: 1px solid var(--line);
-  padding: 0 max(.5rem, calc((100vw - 760px) / 2 + .5rem)) env(safe-area-inset-bottom); gap: 0; justify-content: space-between; }
-/* phones: Streamlit's floating "Manage app" button sits bottom-right, so keep the tabs clear of that corner */
-@media (max-width: 640px) {
-  div[data-testid="stTabs"] [role="tablist"] { padding-right: 4.4rem; }
-  div[data-testid="stTabs"] [role="tablist"] [role="tab"] p { font-size: .95rem !important; letter-spacing: 0; }
-}
-div[data-testid="stTabs"] [role="tab"] { flex: 1 1 0; justify-content: center; height: 3.3rem; padding: 0; }
-div[data-testid="stTabs"] [role="tab"] p { font-family: var(--display) !important; font-size: 1.15rem !important; font-weight: 600; letter-spacing: .03em; }
-div[data-testid="stTabs"] [data-baseweb="tab-highlight"] { height: 3px; background: var(--chalk); top: 0; bottom: auto; }
-div[data-testid="stTabs"] [data-baseweb="tab-panel"] { padding-top: .4rem; }
-div[data-testid="stTabs"] [data-baseweb="tab-border"] { display: none; }
-div[data-testid="stTabs"] [role="tab"][aria-selected="false"] p { color: var(--steel); }
-[data-testid="stVerticalBlock"] { gap: .65rem; }
-/* ---- race tab ---- */
-.race-hero { border-top-color: #6FD39A; --zc: #6FD39A; }
-.rc-big { font-family: var(--display) !important; font-size: 5.2rem; font-weight: 600; color: var(--chalk); line-height: .95; font-variant-numeric: tabular-nums; }
-.rc-unit { font-size: 1.05rem; color: var(--dim); }
-.rc-goal { display:grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 14px; }
-.rc-goal div { background: var(--raise); border-radius: 10px; padding: 8px 10px; }
-.rc-goal span { display:block; font-size: .68rem; text-transform: uppercase; letter-spacing: .08em; color: var(--steel); }
-.rc-goal b { font-family: var(--display) !important; font-size: 1.15rem; font-weight: 600; color: var(--chalk); white-space: nowrap; }
-.rc-status { margin-top: 12px; font-size: .82rem; color: var(--dim); }
-.rc-tag { display:inline-block; font-size: .68rem; text-transform: uppercase; letter-spacing: .07em; color: #F2B84B;
-  border: 1px solid rgba(242,184,75,.45); border-radius: 99px; padding: 1px 8px; margin-left: 6px; vertical-align: middle; font-weight: 600; }
-.rc-now { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px 8px; }
-.rc-now-h { font-size: .82rem; color: var(--dim); margin-bottom: 8px; }
-.rc-sess { display:flex; align-items:center; gap: 12px; border-left: 4px solid var(--rc); background: var(--raise);
-  border-radius: 4px 10px 10px 4px; padding: 10px 12px; margin-bottom: 8px; }
-.rc-day { width: 4.6rem; font-size: .78rem; color: var(--steel); text-transform: uppercase; letter-spacing: .06em; flex: none; }
-.rc-what { display:flex; justify-content: space-between; align-items: baseline; gap: 10px; flex: 1; flex-wrap: wrap; }
-.rc-what b { font-size: .92rem; color: var(--chalk); font-weight: 600; }
-.rc-what span { font-family: var(--display) !important; font-size: 1.25rem; font-weight: 600; color: var(--rc); }
-.rc-how { background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--rc); border-radius: 12px; padding: 12px 16px; margin-bottom: 10px; }
-.rc-how-h { display:flex; justify-content: space-between; align-items: baseline; }
-.rc-how-h b { font-family: var(--display) !important; font-size: 1.35rem; font-weight: 600; color: var(--rc); letter-spacing: .02em; }
-.rc-how-h span { font-size: .76rem; color: var(--steel); }
-.rc-how ul, .rc-rules { margin: 6px 0 0; padding-left: 1.1rem; color: var(--dim); font-size: .86rem; line-height: 1.6; }
-.rc-rules li { margin-bottom: 6px; }
-.rc-bars { display:flex; align-items: flex-end; gap: 4px; height: 150px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 10px 8px; }
-.rc-bar { flex: 1; height: 100%; display:flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 3px; min-width: 0; }
-.rc-bar i { display:block; width: 100%; background: #6FD39A; border-radius: 3px 3px 0 0; }
-.rc-bar i.easy { background: rgba(111,211,154,.4); }
-.rc-bar i.race { background: #F2B84B; }
-.rc-bar em { font-style: normal; font-size: .6rem; color: var(--dim); font-variant-numeric: tabular-nums; }
-.rc-bar small { font-size: .58rem; color: var(--steel); }
-.rc-bar.past { opacity: .45; }
-.rc-bar.now small { color: var(--chalk); font-weight: 700; }
-.rc-bar.now i { box-shadow: 0 0 0 2px var(--chalk); }
-.rc-note { font-size: .74rem; color: var(--steel); margin: 6px 2px 0; }
-.rc-week { display:flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line);
-  border-radius: 12px; padding: 10px 12px; margin-bottom: 6px; }
-.rc-week.past { opacity: .5; }
-.rc-week.now { background: var(--raise); border-color: #6FD39A; box-shadow: 0 0 0 1px #6FD39A; }
-.rc-wk { width: 3.2rem; flex: none; }
-.rc-wk b { display:block; font-family: var(--display) !important; font-size: 1.35rem; font-weight: 600; color: var(--chalk); line-height: 1.05; }
-.rc-wk span { font-size: .72rem; color: var(--steel); }
-.rc-body { display:grid; grid-template-columns: 1fr 1fr 1.6fr; gap: 8px; flex: 1; min-width: 0; font-size: .84rem; color: var(--chalk); }
-.rc-body span { display:block; font-size: .64rem; text-transform: uppercase; letter-spacing: .07em; color: var(--steel); }
-.rc-body b { color: #F2B84B; }
-.rc-body .rc-tag { grid-column: 1 / -1; justify-self: start; margin: 0; }
-.rc-split { display:grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.rc-split div { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
-.rc-split span { display:block; font-size: .7rem; text-transform: uppercase; letter-spacing: .07em; color: var(--steel); }
-.rc-split b { display:block; font-family: var(--display) !important; font-size: 1.5rem; font-weight: 600; color: var(--chalk); line-height: 1.2; }
-.rc-split small { font-size: .72rem; color: var(--dim); line-height: 1.3; display:block; }
-
-/* ---- hero readout ---- */
-.hero { background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--zc, var(--chalk));
-  border-radius: 14px; padding: 16px 18px 18px; margin: 10px 0 12px; }
-.hero-zone { display:flex; align-items:center; gap:8px; font-size: .88rem; font-weight: 500; color: var(--dim); }
-.hero-zone i { width: 10px; height: 10px; border-radius: 3px; background: var(--zc); display:inline-block; }
-.hero-zone b { color: var(--chalk); font-weight: 600; }
-.hero-row { display:flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-top: 4px; }
-.hero-value { font-family: var(--display) !important; font-size: 5.2rem; font-weight: 600; color: var(--chalk); line-height: .95; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
-.hero-unit { font-size: 1.5rem; font-weight: 500; color: var(--steel); margin-left: 4px; letter-spacing: .01em; }
-.hero-alt { font-family: var(--display) !important; font-size: 1.6rem; font-weight: 600; color: var(--zc, var(--chalk)); font-variant-numeric: tabular-nums; }
-.hero-sub { font-size: .88rem; color: var(--dim); margin-top: 10px; line-height: 1.5; }
-.hero-sub b { color: var(--chalk); font-weight: 600; font-variant-numeric: tabular-nums; }
-.hero-chip { display:inline-block; padding: 3px 10px; border-radius: 6px; font-size: .78rem; font-weight: 500;
-  background: var(--raise); color: var(--dim); margin: 10px 6px 0 0; }
-.ribbon { position: relative; display:flex; gap: 3px; height: 8px; margin: 16px 0 6px; }
-.ribbon span { flex: 1 1 0; border-radius: 2px; background: var(--c); opacity: .38; }
-.ribbon span.on { opacity: 1; }
-.ribbon .pin { position:absolute; top:-5px; width:3px; height:18px; margin-left:-1.5px; background: var(--chalk); border-radius: 2px; box-shadow: 0 0 0 2px var(--surface); }
-.ribbon-lbl { display:flex; justify-content: space-between; font-size: .72rem; color: var(--steel); font-variant-numeric: tabular-nums; }
-
-/* ---- notes ---- */
-.conf { display:flex; gap:10px; align-items:flex-start; padding: 2px 0 2px 12px; margin: 4px 0 18px; font-size: .84rem; line-height: 1.5;
-  color: var(--dim); border-left: 3px solid var(--cc, var(--steel)); }
-.conf .dot { display:none; }
-.conf b { color: var(--chalk); font-weight: 600; }
-.conf small { color: var(--steel); font-size: .78rem; }
-.conf-high { --cc: #6FD39A; } .conf-med { --cc: #F2B84B; } .conf-low { --cc: #F0624D; }
-
-/* ---- zone ladder ---- */
-.zone { display:flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--surface);
-  border-left: 4px solid var(--zc); border-radius: 4px 10px 10px 4px; padding: 10px 14px; margin-bottom: 6px; }
-.zone.active { background: var(--raise); box-shadow: inset 0 0 0 1px var(--zc); }
-.zone-name { font-size: .92rem; font-weight: 600; color: var(--chalk); }
-.zone-desc { font-size: .76rem; color: var(--steel); margin-top: 1px; line-height: 1.35; }
-.zone-right { text-align: right; white-space: nowrap; }
-.zone-pace { font-family: var(--display) !important; font-size: 1.3rem; font-weight: 600; color: var(--chalk); font-variant-numeric: tabular-nums; letter-spacing: .01em; line-height: 1.15; }
-.zone-hr { font-size: .74rem; color: var(--steel); font-variant-numeric: tabular-nums; }
-
-.insight { background: var(--surface); border-left: 3px solid #5BB5E8; border-radius: 4px 10px 10px 4px;
-  padding: 11px 14px; font-size: .88rem; color: var(--dim); margin: 4px 0 12px; line-height: 1.5; }
-.insight b { color: var(--chalk); font-weight: 600; }
-.section-h { font-family: var(--display) !important; font-size: 1.3rem; font-weight: 600; letter-spacing: .02em; color: var(--chalk); margin: 20px 0 8px; }
-.empty { text-align:center; padding: 30px 18px; border: 1px dashed rgba(236,234,228,.22); border-radius: 12px; color: var(--steel); font-size: .9rem; line-height: 1.5; }
-.empty b { color: var(--chalk); font-weight: 600; }
-
-@media (max-width: 480px) {
-  .hero-value { font-size: 4.6rem; }
-  .block-container { padding-top: 2.4rem; }
-}
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
-
-/* ---- touch: bigger +/- steppers and inputs, readable disabled buttons ---- */
-@media (pointer: coarse), (max-width: 640px) {
-  [data-testid="stNumberInput"] input { min-height: 3rem; font-size: 1.05rem; }
-  [data-testid="stNumberInput"] button { min-width: 2.9rem; min-height: 3rem; }
-  [data-testid="stCheckbox"] label, [data-testid="stToggle"] label { min-height: 2.6rem; align-items: center; }
-  [data-testid="stSelectbox"] [data-baseweb="select"] > div { min-height: 3rem; }
-}
-[data-testid="stBaseButton-primary"]:disabled, [data-testid="stBaseButton-primary"]:disabled p { background: var(--raise) !important; color: var(--dim) !important; opacity: 1; border-color: var(--line); }
-</style>
-"""
-
 # Sun mode: brighter text and stronger edges for reading in direct sunlight (dark base kept).
 SUN_CSS = """
 <style>
@@ -2913,7 +2730,7 @@ def render_calibrate(ctx: dict) -> None:
         })
     b1, b2 = st.columns([2, 1])
     with b1:
-        if st.button("💾 Save changes", type="primary", key=f"cal_save_{slug}", **full_width(st.button)):
+        if st.button("Save changes", icon=":material/save:", type="primary", key=f"cal_save_{slug}", **full_width(st.button)):
             pts = []
             for _, r in edited_tbl.iterrows():
                 if pd.isna(r["speed_kmh"]) or pd.isna(r["hr"]):
@@ -2926,7 +2743,7 @@ def render_calibrate(ctx: dict) -> None:
             st.session_state["flash"] = store.save_calibration(pts)
             st.rerun()
     with b2:
-        with st.popover("🗑️ Clear all", disabled=not cal_points, **full_width(st.popover)):
+        with st.popover("Clear all", icon=":material/delete:", disabled=not cal_points, **full_width(st.popover)):
             st.write("Delete every calibration stage for this runner?")
             if st.button("Yes, clear", type="primary", key=f"cal_clear_{slug}"):
                 st.session_state["flash"] = store.save_calibration([])
@@ -3180,7 +2997,7 @@ def render_coach(ctx: dict) -> None:
     notes = st.text_input("Context (sleep, soreness, shoes, incline…)", placeholder="e.g. 5 h sleep, heavy legs from gym", key=f"ai_notes_{slug}")
 
     sk = f"ai_bundle_{slug}"
-    if st.button("✨ Generate prompt", type="primary", key=f"ai_gen_{slug}", **full_width(st.button)):
+    if st.button("Generate prompt", type="primary", key=f"ai_gen_{slug}", **full_width(st.button)):
         with st.spinner("Crunching telemetry…"):
             st.session_state[sk] = (*build_ai_analysis_bundle(
                 ctx["profile"], rs, m, meta, settings, ctx["zones"], ctx["cal_points"], ctx["clean_all"],
@@ -3207,7 +3024,7 @@ def render_coach(ctx: dict) -> None:
         show_chart(style_fig(fig, 230), key=f"ai_chart_{slug}")
     st.caption("Tap the copy icon (top-right of the box), then paste into your AI chat.")
     st.code(text, language="markdown")
-    st.download_button("⬇️ Download .md", data=text.encode("utf-8"), file_name=f"coach_{slug}_{m['run_date']}.md",
+    st.download_button("Download .md", icon=":material/download:", data=text.encode("utf-8"), file_name=f"coach_{slug}_{m['run_date']}.md",
                        mime="text/markdown", key=f"ai_dl_{slug}", **full_width(st.download_button))
 
 
@@ -3278,7 +3095,7 @@ def render_data(ctx: dict) -> None:
             tbl.drop(columns=["_id"]), hide_index=True, key=f"runs_tbl_{slug}_{store.version()}", **full_width(st.data_editor),
             disabled=["Date", "Env", "km", "Time", "HR avg/max", "Dew °C", "Usable", "File"],
             column_config={
-                "Delete": st.column_config.CheckboxColumn("🗑️", width="small"),
+                "Delete": st.column_config.CheckboxColumn("Delete", width="small"),
                 "Usable": st.column_config.ProgressColumn("Usable", min_value=0, max_value=100, format="%.0f%%",
                                                           help="Share of the run that passed the steady-state filters"),
                 "Dew °C": st.column_config.NumberColumn(format="%.1f"),
@@ -3286,7 +3103,7 @@ def render_data(ctx: dict) -> None:
         sel = set(tbl.loc[edited["Delete"].fillna(False).to_numpy(bool), "_id"])
         d1, d2 = st.columns(2)
         with d1:
-            with st.popover(f"🗑️ Delete {len(sel)} run(s)" if sel else "🗑️ Delete selected", disabled=not sel, **full_width(st.popover)):
+            with st.popover(f"Delete {len(sel)} run(s)" if sel else "Delete selected", icon=":material/delete:", disabled=not sel, **full_width(st.popover)):
                 st.write(f"Permanently delete {len(sel)} run(s) for {ctx['profile']}? This also removes them from GitHub.")
                 if st.button("Delete permanently", type="primary", key=f"del_go_{slug}"):
                     st.session_state["flash"] = f"Deleted {len(sel)} run(s): {store.delete_runs(sel)}"
@@ -3312,7 +3129,7 @@ def render_data(ctx: dict) -> None:
     section("Sync & backup")
     s1, s2 = st.columns(2)
     with s1:
-        if st.button("⟳ Re-pull from GitHub", disabled=not store.gh.enabled, key=f"pull_{slug}", **full_width(st.button),
+        if st.button("Re-pull from GitHub", icon=":material/sync:", disabled=not store.gh.enabled, key=f"pull_{slug}", **full_width(st.button),
                      help="Replace this device's copy with the GitHub copy"):
             _hydrate_once.clear()
             st.session_state["flash"] = store.force_pull()
@@ -3322,10 +3139,10 @@ def render_data(ctx: dict) -> None:
             buf = io.BytesIO()
             frames = [store.load_run(m["run_id"]) for m in meta]
             pd.concat(frames, ignore_index=True).to_parquet(buf, index=False)
-            st.download_button("💾 Backup (parquet + JSON)", data=_zip_backup(store, buf.getvalue()),
+            st.download_button("Backup (parquet + JSON)", icon=":material/save:", data=_zip_backup(store, buf.getvalue()),
                                file_name=f"{slug}_hr_pace_backup.zip", mime="application/zip", key=f"bk_{slug}", **full_width(st.download_button))
     if eng and not clean_all.empty:
-        st.download_button("⬇️ Clean bins (CSV)", data=clean_all.to_csv(index=False).encode(), file_name=f"{slug}_clean_bins.csv",
+        st.download_button("Clean bins (CSV)", icon=":material/download:", data=clean_all.to_csv(index=False).encode(), file_name=f"{slug}_clean_bins.csv",
                            mime="text/csv", key=f"csv_{slug}", **full_width(st.download_button))
     if not store.gh.enabled:
         st.caption("GitHub sync is off. Data lives on this server only and can be lost when the app restarts. "
@@ -4436,14 +4253,14 @@ def render_report(history: list[dict], runs: list[dict], sets: pd.DataFrame | No
                          format_func=lambda w: f"{_short_day(w)} to {_short_day(w + timedelta(days=6))} {w.year}")
     text = weekly_report(runs, sets, unread_strava_runs(history), start, dashboard_run_points)
     st.markdown(text)
-    st.download_button("⬇️ Download this report", data=text.encode("utf-8"),
+    st.download_button("Download this report", icon=":material/download:", data=text.encode("utf-8"),
                        file_name=f"weekly_report_{start.isoformat()}.md", mime="text/markdown", key="report_download")
     st.caption("Fixed sentences around figures the app calculates; no AI writes any of it. The file includes your "
                "pain, rehab and other log entries, so check it before sharing.")
 
 
 def render_dashboard() -> None:
-    st.markdown('<p class="app-title" style="margin-bottom:1rem"><span class="pulse">♥</span>Training dashboard</p>', unsafe_allow_html=True)
+    ui.title("Training dashboard", "dash-title")
     render_nav("Dashboard")
     render_import()
     sets = load_dashboard_sets()
@@ -4627,7 +4444,7 @@ def sun_mode_toggle():
 
 def main() -> None:
     st.set_page_config(page_title="HR ↔ Pace Lab", page_icon="🫀", layout="centered", initial_sidebar_state="collapsed")
-    st.markdown(CSS, unsafe_allow_html=True)
+    ui.style()
     profile = OWNER
     slug = PROFILES[profile]["slug"]
     warning = restore_history()
@@ -4644,7 +4461,7 @@ def main() -> None:
         render_dashboard()
         return
 
-    st.markdown('<span class="keep-row"></span><p class="app-title"><span class="pulse">♥</span>HR ↔ Pace Lab</p>', unsafe_allow_html=True)
+    ui.title("HR ↔ Pace Lab")
 
     store = ProfileStore(profile)
     settings = store.load_settings()
