@@ -4217,10 +4217,10 @@ PLAN_START = date(2026, 12, 14)  # Monday of week 1
 RACE_DONE = "✓ Done"  # week 1's threshold was run early, on Sat 12 Dec
 RACE_CAL = "Calibration"  # replaces that week's Tuesday threshold run (weeks 4, 8 and 13)
 RACE_WEEKS = [
-    (RACE_DONE, "20 min", "6 km", 6, ""),
-    ("4 × 1 km", "25 min", "7 km", 7, ""),
-    ("5 × 1 km", "30 min", "8 km", 8, ""),
-    (RACE_CAL, "25 min", "6 km", 6, "Easier week"),
+    (RACE_DONE, "20 min", "8 km", 8, ""),
+    ("4 × 1 km", "25 min", "8 km", 8, ""),
+    ("5 × 1 km", "30 min", "9 km", 9, ""),
+    (RACE_CAL, "25 min", "7 km", 7, "Easier week"),
     ("5 × 1 km", "30 min", "9 km, last 2 @ 7:00", 9, ""),
     ("5 × 1 km", "35 min", "10 km, last 3 @ 7:00", 10, ""),
     ("3 × 2 km", "35 min", "11 km, last 3 @ 7:00", 11, ""),
