@@ -105,5 +105,28 @@
     "start_lat": null,
     "start_lon": null,
     "weather": null
+  },
+  {
+    "run_id": "20261214T135742Z_59a61fc6",
+    "file_hash": "59a61fc69ae9d850",
+    "file_name": "141226_Z2.gpx",
+    "sport": "running",
+    "start_time_utc": "2026-12-14T13:57:42+00:00",
+    "run_date": "2026-12-14",
+    "duration_sec": 1289.0,
+    "distance_m": 2925.9,
+    "raw_points": 1281,
+    "is_indoor": false,
+    "avg_hr": 141.9,
+    "max_hr": 154,
+    "elev_gain_m": 76.6,
+    "start_lat": 1.357,
+    "start_lon": 103.7584,
+    "weather": {
+      "temp_c": 26.9,
+      "rh_pct": 92.0,
+      "dew_c": 25.5,
+      "source": "Open-Meteo"
+    }
   }
 ]
