@@ -14,7 +14,7 @@ on:
 jobs:
   visit:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Open the app in a real browser
         env:
@@ -44,16 +44,31 @@ jobs:
             }
             // Wait for the real app to render (sidebar/main block), then stay a while so it counts as a session.
             let ok = false;
-            for (let i = 0; i < 24 && !ok; i++) {
+            for (let i = 0; i < 60 && !ok; i++) {
               for (const ctx of [page, ...page.frames()]) {
                 if (await ctx.locator('[data-testid="stApp"], [data-testid="stAppViewContainer"]').count()) { ok = true; break; }
               }
               if (!ok) await page.waitForTimeout(5000);
             }
-            if (!ok) { console.error('App did not load'); await browser.close(); process.exit(1); }
+            if (!ok) {
+              console.error('App did not load. Page address: ' + page.url());
+              for (const ctx of [page, ...page.frames()]) {
+                const t = (await ctx.locator('body').innerText().catch(() => '')).slice(0, 600);
+                console.error('--- page text ---\n' + t);
+              }
+              await page.screenshot({ path: '/tmp/ka/fail.png', fullPage: true });
+              await browser.close(); process.exit(1);
+            }
             await page.waitForTimeout(20000);
             console.log('App is awake');
             await browser.close();
           })();
           JS
           node visit.js
+      - name: Keep a screenshot if it failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: keep-alive-screenshot
+          path: /tmp/ka/fail.png
+          if-no-files-found: ignore
