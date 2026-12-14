@@ -28,6 +28,17 @@ class HevyReaderTest(unittest.TestCase):
         self.assertEqual(df["weight_kg"].iloc[2], 42.5)
         self.assertTrue(df["weight_kg"].isna().iloc[0])                # no weight stays blank
 
+    def test_reads_newer_date_style(self):
+        text = (row("Dec 13, 2026, 5:35 PM", "Squat", 0, "normal", 40, 5)
+                + row("8 Dec 2026, 18:17", "Squat", 0, "normal", 40, 5))
+        df = self.parse((HEADER + text).encode("utf-8"))
+        self.assertEqual(list(df["date"]), ["2026-12-08", "2026-12-13"])
+        self.assertEqual(df["start_time"].iloc[1].hour, 17)            # 5:35 PM is 17:35
+
+    def test_rejects_unreadable_date(self):
+        with self.assertRaises(ValueError):
+            self.parse((HEADER + row("yesterday", "Squat", 0, "normal", 40, 5)).encode("utf-8"))
+
     def test_rejects_other_files(self):
         with self.assertRaises(ValueError):
             self.parse(b"a,b\n1,2\n")

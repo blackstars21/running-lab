@@ -1008,8 +1008,12 @@ def parse_hevy_csv(raw_bytes: bytes) -> pd.DataFrame:
     if missing:
         raise ValueError(f"not a Hevy export (missing columns: {', '.join(missing)})")
 
-    # Hevy writes times like "8 Dec 2026, 18:17", already in the lifter's local time.
-    start = pd.to_datetime(df["start_time"], format="%d %b %Y, %H:%M", errors="coerce")
+    # Hevy writes times like "8 Dec 2026, 18:17" (older exports) or "Dec 13, 2026, 5:35 PM"
+    # (newer ones), already in the lifter's local time.
+    text = df["start_time"].astype(str).str.strip()
+    start = pd.to_datetime(text, format="%d %b %Y, %H:%M", errors="coerce")
+    for fmt in ("%b %d, %Y, %I:%M %p", "%B %d, %Y, %I:%M %p"):
+        start = start.fillna(pd.to_datetime(text, format=fmt, errors="coerce"))
     if start.isna().any():
         raise ValueError(f"unrecognised date: {df.loc[start.isna(), 'start_time'].iloc[0]!r}")
     df["start_time"] = start
