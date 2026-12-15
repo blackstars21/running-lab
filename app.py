@@ -3288,9 +3288,15 @@ def render_lifts(sets: pd.DataFrame | None) -> None:
     c2.metric("Exercises", len(counts))
     c3.metric("Last workout", sets["start_time"].max().strftime("%d %b"))
 
-    muscle = st.selectbox("Muscle group", ["All muscles", *MUSCLE_EXERCISES])
+    # Exercises not yet in the muscle list (e.g. brand new ones) get their own choice so they never vanish.
+    in_a_group = {n for names in MUSCLE_EXERCISES.values() for n in names} | set(CONDITIONING_EXERCISES)
+    new_names = [n for n in counts.index if n not in in_a_group]
+    muscle = st.selectbox("Muscle group", ["All muscles", *MUSCLE_EXERCISES, *(["Unmapped"] if new_names else [])])
     names = list(counts.index)
-    if muscle != "All muscles":
+    if muscle == "Unmapped":
+        st.caption("These exercises are not in a muscle group yet, so they are counted as 'Unmapped'.")
+        names = new_names
+    elif muscle != "All muscles":
         render_muscle_progress(sets, muscle)
         names = [n for n in names if n in MUSCLE_EXERCISES[muscle]]
         if not names:
