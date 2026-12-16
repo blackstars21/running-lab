@@ -1,4 +1,4 @@
-# Opens the live app in a real browser every 3 hours so Streamlit's free hosting never puts it to sleep.
+# Opens the live app in a real browser every 4 hours so Streamlit's free hosting never puts it to sleep.
 # A plain web request does NOT count as a visit; the page has to load and stay open for a bit.
 # If the app is already asleep, this clicks the "Yes, get this app back up!" button.
 #
@@ -8,8 +8,17 @@ name: keep-alive
 
 on:
   schedule:
-    - cron: "17 */3 * * *"
+    - cron: "0 */4 * * *"
   workflow_dispatch:
+
+# Only one run at a time; a new one cancels a stuck one.
+concurrency:
+  group: keep-alive
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: write   # lets the last step re-arm this schedule (see below)
 
 jobs:
   visit:
@@ -33,22 +42,20 @@ jobs:
             const page = await browser.newPage();
             await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 120000 });
             await page.waitForTimeout(8000);
-            // Asleep? The wake button can sit on the page or inside the app's frame.
-            for (const ctx of [page, ...page.frames()]) {
-              const btn = ctx.getByRole('button', { name: /get this app back up/i });
-              if (await btn.count()) {
-                console.log('App was asleep, clicking wake up');
-                await btn.first().click();
-                break;
-              }
-            }
-            // Wait for the real app to render (sidebar/main block), then stay a while so it counts as a session.
+            // Wait for the real app, clicking the wake button whenever it shows up (it can appear late,
+            // on the page or inside the app's frame). Up to 5 minutes, because a cold start is slow.
             let ok = false;
-            for (let i = 0; i < 60 && !ok; i++) {
+            for (let i = 0; i < 100 && !ok; i++) {
               for (const ctx of [page, ...page.frames()]) {
-                if (await ctx.locator('[data-testid="stApp"], [data-testid="stAppViewContainer"]').count()) { ok = true; break; }
+                const btn = ctx.getByRole('button', { name: /get this app back up/i });
+                if (await btn.count().catch(() => 0)) {
+                  console.log('App was asleep, clicking wake up');
+                  await btn.first().click().catch(() => {});
+                  await page.waitForTimeout(3000);
+                }
+                if (await ctx.locator('[data-testid="stApp"], [data-testid="stAppViewContainer"]').count().catch(() => 0)) { ok = true; break; }
               }
-              if (!ok) await page.waitForTimeout(5000);
+              if (!ok) await page.waitForTimeout(3000);
             }
             if (!ok) {
               console.error('App did not load. Page address: ' + page.url());
@@ -81,3 +88,11 @@ jobs:
           name: keep-alive-screenshot
           path: /tmp/ka/fail.png
           if-no-files-found: ignore
+      # GitHub silently stops scheduled workflows after 60 days with no repo activity.
+      # Re-enabling the workflow resets that timer.
+      - name: Re-arm this schedule
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/keep-alive.yml/enable"
