@@ -52,5 +52,14 @@
     "reps": 19,
     "weight_kg": 20.0,
     "notes": ""
+  },
+  {
+    "id": "4d8bb0975903410182ca0a286e51ce87",
+    "date": "2026-12-16",
+    "exercise": "Bent-knee calf raises",
+    "sets": 1,
+    "reps": 15,
+    "weight_kg": 30.0,
+    "notes": ""
   }
 ]
