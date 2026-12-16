@@ -1,4 +1,4 @@
-# Opens the live app in a real browser every 6 hours so Streamlit's free hosting never puts it to sleep.
+# Opens the live app in a real browser every 3 hours so Streamlit's free hosting never puts it to sleep.
 # A plain web request does NOT count as a visit; the page has to load and stay open for a bit.
 # If the app is already asleep, this clicks the "Yes, get this app back up!" button.
 #
@@ -8,7 +8,7 @@ name: keep-alive
 
 on:
   schedule:
-    - cron: "17 */6 * * *"
+    - cron: "17 */3 * * *"
   workflow_dispatch:
 
 jobs:
@@ -60,7 +60,16 @@ jobs:
               await browser.close(); process.exit(1);
             }
             await page.waitForTimeout(20000);
-            console.log('App is awake');
+            // Make sure we are not looking at the sleep screen, which also looks like a Streamlit page.
+            for (const ctx of [page, ...page.frames()]) {
+              const t = await ctx.locator('body').innerText().catch(() => '');
+              if (/get this app back up|app has gone to sleep|zzzz/i.test(t)) {
+                console.error('Still on the sleep screen:\n' + t.slice(0, 400));
+                await page.screenshot({ path: '/tmp/ka/fail.png', fullPage: true });
+                await browser.close(); process.exit(1);
+              }
+            }
+            console.log('App is awake. Page text starts: ' + (await page.locator('body').innerText().catch(() => '')).slice(0, 200).replace(/\s+/g, ' '));
             await browser.close();
           })();
           JS
