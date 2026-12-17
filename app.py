@@ -4269,6 +4269,104 @@ def render_report(history: list[dict], runs: list[dict], sets: pd.DataFrame | No
                "pain, rehab and other log entries, so check it before sharing.")
 
 
+# Material icons (Apache 2.0): fitness_center and directions_run.
+GYM_ICON = ('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.57 14.86 22 13.43 20.57 12 17 15.57 8.43 7 '
+            '12 3.43 10.57 2 9.14 3.43 7.71 2 5.57 4.14 4.14 2.71 2.71 4.14l1.43 1.43L2 7.71l1.43 1.43L2 10.57 '
+            '3.43 12 7 8.43 15.57 17 12 20.57 13.43 22l1.43-1.43L16.29 22l2.14-2.14 1.43 1.43 1.43-1.43-1.43-1.43'
+            'L22 16.29z"/></svg>')
+RUN_ICON = ('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.49 5.48c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 '
+            '2 2 2zm-3.6 13.9 1-4.4 2.1 2v6h2v-7.5l-2.1-2 .6-3c1.3 1.5 3.3 2.5 5.5 2.5v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6'
+            'c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1l-5.2 2.2v4.7h2v-3.4l1.8-.7-1.6 8.1-4.9-1-.4 2 7 1.4z"/></svg>')
+
+
+def activity_days(runs: list[dict], sets: pd.DataFrame | None) -> dict[str, dict]:
+    """Per day ('YYYY-MM-DD'): run km (None if no run) and whether there was a gym workout.
+
+    Walks are not runs. A Hevy workout counts as gym unless it only logged 'Running'."""
+    days: dict[str, dict] = {}
+    for m in runs:
+        if m.get("sport") == "walking":
+            continue
+        d = days.setdefault(local_date_str(m["start_time_utc"]), {"run_km": None, "gym": False})
+        d["run_km"] = (d["run_km"] or 0) + (m.get("distance_m") or 0) / 1000
+    if sets is not None and not sets.empty:
+        for day in sets.loc[sets["exercise_title"] != "Running", "date"].unique():
+            days.setdefault(str(day), {"run_km": None, "gym": False})["gym"] = True
+    return days
+
+
+def month_weeks(year: int, month: int) -> list[list[date | None]]:
+    """The month as Monday-first weeks; days outside the month are None."""
+    first = date(year, month, 1)
+    n_days = ((first.replace(day=28) + timedelta(days=4)).replace(day=1) - first).days
+    cells: list[date | None] = [None] * first.weekday() + [first + timedelta(days=i) for i in range(n_days)]
+    cells += [None] * (-len(cells) % 7)
+    return [cells[i:i + 7] for i in range(0, len(cells), 7)]
+
+
+def _shift_month(ym: tuple[int, int], step: int) -> tuple[int, int]:
+    i = ym[0] * 12 + ym[1] - 1 + step
+    return i // 12, i % 12 + 1
+
+
+def render_calendar(runs: list[dict], sets: pd.DataFrame | None) -> None:
+    days = activity_days(runs, sets)
+    if not days:
+        empty_state("Nothing to show", "Add runs or a Hevy export first.")
+        return
+    today = date.fromisoformat(local_date_str(pd.Timestamp.now(tz="UTC")))
+    first = date.fromisoformat(min(days))
+    lo, hi = (first.year, first.month), (today.year, today.month)
+    ym = st.session_state.get("cal_month", hi)
+    ym = min(max(ym, lo), hi)
+
+    def go(step: int) -> None:
+        st.session_state["cal_month"] = _shift_month(ym, step)
+
+    left, mid, right = st.columns([1, 3, 1], vertical_alignment="center")
+    left.button("‹ Prev", key="cal_prev", on_click=go, args=(-1,), disabled=ym <= lo, **full_width(st.button))
+    mid.markdown(f'<span class="keep-row"></span><div class="cal-month">{date(*ym, 1):%B %Y}</div>', unsafe_allow_html=True)
+    right.button("Next ›", key="cal_next", on_click=go, args=(1,), disabled=ym >= hi, **full_width(st.button))
+
+    weeks = month_weeks(*ym)
+    in_month = [days.get(d.isoformat()) for w in weeks for d in w if d]
+    gym_n = sum(1 for d in in_month if d and d["gym"])
+    run_n = sum(1 for d in in_month if d and d["run_km"] is not None)
+    km = sum(d["run_km"] for d in in_month if d and d["run_km"] is not None)
+
+    rows = []
+    for week in weeks:
+        cells = []
+        for d in week:
+            if d is None:
+                cells.append('<td class="cal-out"></td>')
+                continue
+            a = days.get(d.isoformat()) or {"run_km": None, "gym": False}
+            said = [f"{d:%A %d %B}"]
+            icons = ""
+            if a["gym"]:
+                said.append("gym")
+                icons += f'<span class="cal-gym">{GYM_ICON}</span>'
+            if a["run_km"] is not None:
+                said.append(f"ran {a['run_km']:.1f} km")
+                icons += f'<span class="cal-run">{RUN_ICON}</span>'
+            cls = " ".join(c for c, on in (("cal-active", icons), ("cal-today", d == today), ("cal-future", d > today)) if on)
+            label = esc(", ".join(said))
+            cells.append(f'<td class="{cls}" aria-label="{label}" title="{label}"><span class="cal-num">{d.day}</span>'
+                         f'<span class="cal-icons">{icons}</span></td>')
+        rows.append("<tr>" + "".join(cells) + "</tr>")
+    head = "".join(f'<th scope="col" abbr="{n}">{n[:3]}</th>'
+                   for n in ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"))
+    st.markdown(f"""<div class="cal-legend">
+<span class="cal-gym">{GYM_ICON}</span><span><b>{gym_n}</b> gym day{'' if gym_n == 1 else 's'}</span>
+<span class="cal-run">{RUN_ICON}</span><span><b>{run_n}</b> run day{'' if run_n == 1 else 's'} · {km:.1f} km</span>
+</div>
+<table class="cal" aria-label="Training calendar for {date(*ym, 1):%B %Y}"><thead><tr>{head}</tr></thead>
+<tbody>{''.join(rows)}</tbody></table>""", unsafe_allow_html=True)
+    st.caption("Gym days come from Hevy, run days from your runs (walks are left out). "
+               "The today box is outlined. On a computer, point at a day to see its distance.")
+
+
 def render_dashboard() -> None:
     ui.title("Training dashboard", "dash-title")
     render_nav("Dashboard")
@@ -4276,12 +4374,14 @@ def render_dashboard() -> None:
     sets = load_dashboard_sets()
     history, saved = dashboard_runs()
     runs = combine_runs(history, saved)
-    t_lifts, t_runs, t_weeks, t_report, t_compare, t_problems = st.tabs(
-        ["Lifts", "Runs", "Weeks", "Weekly report", "Compare", "Data problems"])
+    t_lifts, t_runs, t_cal, t_weeks, t_report, t_compare, t_problems = st.tabs(
+        ["Lifts", "Runs", "Calendar", "Weeks", "Weekly report", "Compare", "Data problems"])
     with t_lifts:
         render_lifts(sets)
     with t_runs:
         render_runs(runs)
+    with t_cal:
+        render_calendar(runs, sets)
     with t_weeks:
         render_weeks(runs, sets)
     with t_report:
