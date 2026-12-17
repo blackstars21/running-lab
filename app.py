@@ -1966,12 +1966,12 @@ def style_fig(fig: go.Figure, height: int = 360, legend: bool = True) -> go.Figu
         plot_bgcolor="rgba(0,0,0,0)",
         font=dict(family="IBM Plex Sans, system-ui, sans-serif", size=12, color="#B4BCC4"),
         dragmode=False,  # don't hijack scrolling on phones
-        hoverlabel=dict(bgcolor="#0F1316", bordercolor="#2B343C", font_size=12),
+        hoverlabel=dict(bgcolor="#1E252B", bordercolor="#2B343C", font_size=12),
         showlegend=legend,
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0, bgcolor="rgba(0,0,0,0)", font_size=11),
     )
-    fig.update_xaxes(gridcolor="rgba(236,234,228,.07)", zeroline=False, fixedrange=True)
-    fig.update_yaxes(gridcolor="rgba(236,234,228,.07)", zeroline=False, fixedrange=True)
+    fig.update_xaxes(gridcolor="rgba(236,234,228,.05)", zeroline=False, fixedrange=True, linecolor="rgba(236,234,228,.12)")
+    fig.update_yaxes(gridcolor="rgba(236,234,228,.05)", zeroline=False, fixedrange=True)
     return fig
 
 
@@ -2000,6 +2000,12 @@ def empty_state(title: str, body: str) -> None:
     st.markdown(f'<div class="empty"><b>{esc(title)}</b><br>{body}</div>', unsafe_allow_html=True)
 
 
+def how_it_works(text: str, label: str = "How this works") -> None:
+    """Long explanations live behind a small info button, so the page stays calm."""
+    with st.popover(label, icon=":material/info:"):
+        st.markdown(text)
+
+
 def section(title: str) -> None:
     st.markdown(f'<div class="section-h">{esc(title)}</div>', unsafe_allow_html=True)
 
@@ -2013,11 +2019,11 @@ def _hydrate_once(slug: str, stamp: int = 0) -> dict:
 
 
 def env_icon(m: dict) -> str:
-    """🏠 indoor, 🌳 outdoor, ❔ unknown (legacy record with no GPS info)."""
+    """Indoor, Outdoor, or ? (legacy record with no GPS info)."""
     flag = m.get("is_indoor")
     if flag is None:
-        return "❔"
-    return "🏠" if flag else "🌳"
+        return "?"
+    return "Indoor" if flag else "Outdoor"
 
 
 def run_label(m: dict) -> str:
@@ -2275,8 +2281,8 @@ def fitness_trend_line(ctx: dict) -> str | None:
 # ---------------------------------------------------------------------------
 def render_calibrate(ctx: dict) -> None:
     store, settings, cal_points, meta, slug = ctx["store"], ctx["settings"], ctx["cal_points"], ctx["meta"], ctx["slug"]
-    st.caption("Hold a locked speed for 5-minute stages so your heart rate fully settles. This removes HR lag and GPS wobble, "
-               "and tells indoor and outdoor running apart.")
+    st.caption("Hold a locked speed for 5-minute stages so your heart rate settles.")
+    how_it_works("Holding a locked speed removes HR lag and GPS wobble, and tells indoor and outdoor running apart.")
 
     with st.expander("How to run a 25-minute calibration", expanded=not cal_points):
         st.markdown("""
@@ -2363,8 +2369,8 @@ def render_calibrate(ctx: dict) -> None:
             show_chart(style_fig(fig, 250), key=f"cal_ext_{slug}")
 
             if rows:
-                st.caption("Green windows are settled (HR drift ≤ 1 bpm/min); amber ones are still climbing, so consider a longer stage or a later window. "
-                           "Set **Verified km/h** to your treadmill display or track lap speed.")
+                st.caption("Set **Verified km/h** to your treadmill or track speed.")
+                how_it_works("Green windows are settled (HR drift ≤ 1 bpm/min); amber ones are still climbing, so consider a longer stage or a later window.", "Reading the colours")
                 edited = st.data_editor(pd.DataFrame(rows), hide_index=True, key=f"cal_editor_{slug}_{pick['run_id']}", width="stretch",
                                         column_config={
                                             "Use": st.column_config.CheckboxColumn(width="small"),
@@ -2645,9 +2651,11 @@ def coach_context(today: date) -> list[str]:
 # ---------------------------------------------------------------------------
 def render_coach(ctx: dict) -> None:
     store, meta, settings, slug = ctx["store"], ctx["meta"], ctx["settings"], ctx["slug"]
-    st.caption("Packages this workout with your running, lifting, pain, morning, rehab and experiment records into one "
-               "prompt to paste into Claude, ChatGPT or Gemini. It includes health details, so check it before pasting. "
-               "Tap Generate again after logging something new.")
+    section("Coach prompt")
+    st.caption("Packs your records into one prompt for Claude, ChatGPT or Gemini.")
+    how_it_works("Packages this workout with your running, lifting, pain, morning, rehab and experiment records into one "
+                 "prompt. It includes health details, so check it before pasting. Tap Generate again after logging something new.",
+                 "What goes in")
     if not meta:
         empty_state("No runs yet", "Upload a workout first.")
         return
@@ -2985,8 +2993,8 @@ def render_muscle_progress(sets: pd.DataFrame, muscle: str) -> None:
     fig.add_hline(y=100, line_dash="dot", line_color=COLORS["muted"])
     fig.update_xaxes(tickformat="%b %Y")
     show_chart(style_fig(fig, height=240, legend=False), key="muscle_strength")
-    st.caption("100 is your usual level for each exercise. Different gym machines add noise, "
-               "so look at the direction over several months. The latest month may be unfinished.")
+    st.caption("100 is your usual level for each exercise.")
+    how_it_works("Different gym machines add noise, so look at the direction over several months. The latest month may be unfinished.")
 
 
 def render_lifts(sets: pd.DataFrame | None) -> None:
@@ -3044,9 +3052,9 @@ def render_lifts(sets: pd.DataFrame | None) -> None:
                                    hovertemplate="%{x|%d %b %Y}<br>%{y:.1f} " + unit + "<extra></extra>"))
         show_chart(style_fig(fig, height=300, legend=False), key="lift_chart")
         if col == "est_1rm":
-            st.caption("Epley estimate from sets of 12 reps or fewer. Body weight is not included. "
-                       "Estimates are good to roughly 5–10% for sets of 10 or fewer reps and rougher above that, "
-                       "so watch the trend, not single points.")
+            st.caption("Epley estimate from sets of 12 reps or fewer.")
+            how_it_works("Body weight is not included. Estimates are good to roughly 5–10% for sets of 10 or fewer reps and "
+                         "rougher above that, so watch the trend, not single points.")
 
     section("Last 5 workouts")
     recent = sets[(sets["exercise_title"] == name) & sets["start_time"].isin(done["start_time"].tail(5))]
@@ -3365,6 +3373,29 @@ def pointer_review(entry: dict, runs: list[dict], today: pd.Timestamp) -> str:
     return f"Distance: {before:.1f} km in the 7 days up to then, {after:.1f} km in the 7 days after."
 
 
+_WAITING_WORDS = ("not enough data", "nothing logged", "could not be read", "upload newer", "not logged")
+_TAGS = {"Running": "t-run", "Lifting": "t-lift", "Pain": "t-pain", "Plan": "t-plan", "Sleep": "t-rest"}
+
+
+def _is_waiting(line: str) -> bool:
+    low = line.lower()
+    return any(w in low for w in _WAITING_WORDS)
+
+
+def pointer_html(line: str, muted: bool = False) -> str:
+    """One 'What to do next' line as a row with a small category tag (presentation only)."""
+    m = re.match(r"^(Running|Lifting|Pain|Sleep|Plan)\b([^:]*):\s*(.*)$", line)
+    if m:
+        tag, mid, rest = m.group(1), m.group(2).strip(), m.group(3)
+        if mid.startswith("and "):
+            mid = mid[4:]
+        text = f"{mid}: {rest}" if mid else rest
+        cls = _TAGS[tag]
+    else:
+        tag, text, cls = "Note", line, "t-data"
+    return f'<div class="ptr {cls}{" muted" if muted else ""}"><span class="tag">{esc(tag)}</span><span class="txt">{esc(text)}</span></div>'
+
+
 def render_next_steps(history: list[dict], runs: list[dict], sets: pd.DataFrame | None) -> None:
     section("What to do next")
     today = pd.Timestamp(local_date_str(pd.Timestamp.now(tz="UTC")))
@@ -3374,11 +3405,18 @@ def render_next_steps(history: list[dict], runs: list[dict], sets: pd.DataFrame 
         lines += recovery_pointers(runs, _coach_log("pain_log.json"), _coach_log("morning_log.json"), today)
     except (OSError, ValueError, KeyError, TypeError):
         lines.append("Pain, sleep and plan pointers could not be read.")
-    for line in lines:
-        st.markdown(f'<div class="insight">{esc(line)}</div>', unsafe_allow_html=True)
-    st.caption("Compares the last 7 days with the 4 weeks before, then your logs. The 10% and 30% limits are rules "
-               "of thumb, not firm limits. Links between pain and distance need several weeks of logs and show a "
-               "pattern, not a cause.")
+    active = [ln for ln in lines if not _is_waiting(ln)]
+    waiting = [ln for ln in lines if _is_waiting(ln)]
+    for line in active:
+        st.markdown(pointer_html(line), unsafe_allow_html=True)
+    if waiting:
+        with st.expander(f"Waiting on data ({len(waiting)})"):
+            for line in waiting:
+                st.markdown(pointer_html(line, muted=True), unsafe_allow_html=True)
+    with st.popover("How these are worked out", icon=":material/info:"):
+        st.markdown("Compares the last 7 days with the 4 weeks before, then your logs. The 10% and 30% limits are rules "
+                    "of thumb, not firm limits. Links between pain and distance need several weeks of logs and show a "
+                    "pattern, not a cause.")
     kept = record_pointers(DATA_ROOT / OWNER.lower() / "pointer_log.json", lines, f"{today:%Y-%m-%d}")
     if len(kept) > 1:
         with st.expander("Past pointers and what followed"):
@@ -3469,7 +3507,7 @@ def render_run_detail(ctx: dict, m: dict) -> None:
     if all(wx.get(k) is not None for k in ("temp_c", "rh_pct", "dew_c")):
         bits.append(f"{wx['temp_c']}°C · RH {wx['rh_pct']:.0f}% · dew point {wx['dew_c']}°C (<b>{dew_point_label(wx['dew_c'])}</b>)")
     if pd.notna(m.get("elev_gain_m")) and m.get("elev_gain_m"):
-        bits.append(f"⛰️ +{m['elev_gain_m']:.0f} m")
+        bits.append(f"Climb <b>+{m['elev_gain_m']:.0f} m</b>")
     if bits:
         st.markdown(f'<div class="insight">{" &nbsp;·&nbsp; ".join(bits)}</div>', unsafe_allow_html=True)
     if g.empty:
@@ -4032,7 +4070,7 @@ def render_today(ctx: dict, history: list[dict], saved: list[dict], sets: pd.Dat
         morning_entries = []
     icon, text, done = morning_line(today, morning_entries)
     section("Morning check")
-    st.markdown(f"{icon} {text}")
+    st.markdown(f'<div class="mstat {"done" if done else ""}"><span class="dot"></span><p>{esc(text)}</p></div>', unsafe_allow_html=True)
     render_next_steps(history, combine_runs(history, saved), sets)
     week = race_week_html(today)
     if week:
@@ -4059,7 +4097,7 @@ def render_more(ctx: dict, history: list[dict], saved: list[dict], sets: pd.Data
 # App entry point
 # ---------------------------------------------------------------------------
 def main() -> None:
-    st.set_page_config(page_title="HR ↔ Pace Lab", page_icon="🫀", layout="centered", initial_sidebar_state="collapsed")
+    st.set_page_config(page_title="HR ↔ Pace Lab", page_icon=":material/monitor_heart:", layout="centered", initial_sidebar_state="collapsed")
     ui.style()
     profile = OWNER
     slug = OWNER_SLUG
@@ -4082,8 +4120,9 @@ def main() -> None:
 
     dot = "#6FD39A" if store.gh.enabled else "#F2B84B"
     sync_txt = "GitHub sync" if store.gh.enabled else "On-device only"
-    st.markdown(f'<div class="app-sub"><span class="sync-dot" style="background:{dot}"></span>{esc(profile)} · '
-                f'{len(meta)} runs · {len(cal_points)} cal stages · {sync_txt}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="app-sub"><span class="pill"><span class="sync-dot" style="background:{dot};margin:0"></span>{sync_txt}</span>'
+                f'<span class="pill">{esc(profile)}</span><span class="pill">{len(meta)} runs</span>'
+                f'<span class="pill">{len(cal_points)} cal stages</span></div>', unsafe_allow_html=True)
 
     if fitdecode is None:
         st.warning("`fitdecode` isn't installed, so .fit uploads are disabled. Add it to requirements.txt.")
@@ -4112,8 +4151,9 @@ def main() -> None:
 
     # The old address ?view=dashboard opens the Training tab.
     t_today, t_plan, t_race, t_train, t_coach, t_more = st.tabs(
-        ["Today", "Plan", "Race", "Training", "Coach", "More"],
-        default="Training" if st.query_params.get("view") == "dashboard" else None)
+        [":material/today: Today", ":material/route: Plan", ":material/flag: Race", ":material/fitness_center: Training",
+         ":material/forum: Coach", ":material/more_horiz: More"],
+        default=":material/fitness_center: Training" if st.query_params.get("view") == "dashboard" else None)
     with t_today:
         render_today(ctx, history, saved, sets)
     with t_plan:

@@ -2,6 +2,16 @@
 
 What changed in the app, newest first, in plain English. Add a line here with every change.
 
+## 17 Dec 2026 (new look)
+**Changed**
+- New look across the app: a pulse-line logo, small status chips under the title, and calmer section headings with a thin line.
+- The bottom tab bar now has an icon above each name (Today, Plan, Race, Training, Coach, More; and the four Log tabs), with a short marker for the open tab.
+- **Today**: the morning check is a small status card, and "What to do next" shows one row per pointer with a coloured tag (Running, Lifting, Pain, Plan). Pointers that are only waiting for more data are tucked into a "Waiting on data" fold.
+- Long grey explanations under charts and forms now sit behind a small "How this works" info button. Short one-line hints stay visible.
+- Red/amber/green/blue message boxes match the app's colours instead of Streamlit's loud defaults.
+- Emoji removed from run labels (now "Indoor" / "Outdoor") and from the run stats.
+- Very small text (race bars and labels) made larger so it is easier to read.
+
 ## 17 Dec 2026 (streamlining)
 **Notes**
 - Added a rule to `CLAUDE.md`: leave the keep-alive workflow alone unless the owner says otherwise.
