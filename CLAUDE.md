@@ -26,3 +26,4 @@ It also has a training dashboard (lifting and running) at `?view=dashboard`.
 - The hosted copy is the private `running-lab` repo (see README.md). Its `seed/history.db.gz` is private training history, so that repo must never be made public, and `seed/` never goes into any other repo.
 - The hosted app saves to the `data` branch.
 - Explain changes in plain English; the owner is not a programmer.
+- Add a plain-English line to `CHANGELOG.md` with every change.
