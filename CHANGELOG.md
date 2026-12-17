@@ -3,6 +3,9 @@
 What changed in the app, newest first, in plain English. Add a line here with every change.
 
 ## 17 Dec 2026 (streamlining)
+**Notes**
+- Added a rule to `CLAUDE.md`: leave the keep-alive workflow alone unless the owner says otherwise.
+
 **Changed**
 - The app now has just two places, **App** and **Log**, switched with two buttons at the top. The old six-button row and the Today card are gone.
 - App has six tabs: **Today** (morning check, "What to do next", this week's race sessions, buttons to the logs), **Plan**, **Race**, **Training**, **Coach** and **More**.

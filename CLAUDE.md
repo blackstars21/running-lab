@@ -23,6 +23,7 @@ It also covers training (lifting and running) in the Training tab. The old `?vie
 - Optional secrets (GitHub sync) go in Streamlit secrets, never in code.
 
 ## Hosting
+- Don't touch the keep-alive workflow (`.github/workflows/keep-alive.yml`) unless the owner specifically says so. It works well as it is.
 - The hosted copy is the private `running-lab` repo (see README.md). Its `seed/history.db.gz` is private training history, so that repo must never be made public, and `seed/` never goes into any other repo.
 - The hosted app saves to the `data` branch.
 - Explain changes in plain English; the owner is not a programmer.
