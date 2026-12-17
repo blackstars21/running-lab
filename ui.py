@@ -192,33 +192,6 @@ div[data-testid="stTabs"] [role="tab"][aria-selected="false"] p { color: var(--s
   .hero-value { font-size: 4.6rem; }
   .block-container { padding-top: .9rem; }
 }
-/* ---- dashboard calendar ---- */
-.cal-month { text-align: center; font-family: var(--display) !important; font-size: 1.5rem; font-weight: 600; color: var(--chalk); letter-spacing: .02em; white-space: nowrap; }
-.cal-legend { display:flex; align-items:center; flex-wrap: wrap; gap: 6px 8px; font-size: .86rem; color: var(--dim); margin: 2px 0 8px; }
-.cal-legend > span:nth-child(2) { margin-right: 14px; }
-.cal-legend b { color: var(--chalk); font-weight: 600; font-variant-numeric: tabular-nums; }
-.cal-gym, .cal-run { display:inline-flex; }
-.cal-gym svg, .cal-run svg { width: 20px; height: 20px; }
-.cal-gym svg { fill: #B79CF2; } .cal-run svg { fill: #5BB5E8; }
-table.cal { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 4px; margin: 0 -4px; }
-table.cal th { font-size: .7rem; text-transform: uppercase; letter-spacing: .07em; color: var(--steel); font-weight: 500; padding: 0 0 2px; text-align: center; border: 0; }
-table.cal td { height: 4.6rem; vertical-align: top; padding: 5px 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
-table.cal td.cal-out { background: transparent; border-color: transparent; }
-table.cal td.cal-active { background: var(--raise); }
-table.cal td.cal-today { border-color: var(--chalk); box-shadow: inset 0 0 0 1px var(--chalk); }
-table.cal td.cal-future { opacity: .45; }
-.cal-num { display:block; font-size: .76rem; color: var(--steel); font-variant-numeric: tabular-nums; line-height: 1; }
-td.cal-active .cal-num, td.cal-today .cal-num { color: var(--chalk); font-weight: 600; }
-.cal-icons { display:flex; flex-wrap: wrap; justify-content: center; gap: 2px 4px; margin-top: 6px; }
-.cal-icons svg { width: 24px; height: 24px; }
-@media (max-width: 560px) {
-  .cal-month { font-size: 1.2rem; }
-  table.cal { border-spacing: 2px; margin: 0 -2px; }
-  table.cal td { height: 3.4rem; padding: 3px; border-radius: 6px; }
-  .cal-icons { margin-top: 3px; gap: 1px; }
-  .cal-icons svg { width: 17px; height: 17px; }
-}
-
 @media (max-width: 560px) {
   /* the dashboard's seven long tab names don't fit across a phone: two rows of four */
   .block-container:has(.dash-title) div[data-testid="stTabs"] [role="tablist"] { flex-wrap: wrap; }
