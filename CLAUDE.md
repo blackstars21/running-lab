@@ -2,10 +2,10 @@
 
 Streamlit app that learns the owner's heart-rate vs pace relationship from watch files (.fit/.tcx/.gpx) and plans paces for Singapore heat.
 
-It also has a training dashboard (lifting and running) at `?view=dashboard`.
+It also covers training (lifting and running) in the Training tab. The old `?view=dashboard` link opens it.
 
 ## Layout
-- `app.py` holds the main app, dashboard included. The daily logs are separate pages in `pages/`, sharing `log_common.py`.
+- `app.py` holds the whole App (six tabs: Today, Plan, Race, Training, Coach, More). The Log is one page, `pages/Log.py`, with four tabs whose code is in `log_tabs/`, sharing `log_common.py`. `nav.py` has the App · Log switch.
 - The app is for one person only.
 - `tests/` holds the tests. They use made-up data, never the real exports or `data/`.
 - `data/<runner>/` holds real personal run data. Never edit, delete or regenerate it without asking.
@@ -14,7 +14,7 @@ It also has a training dashboard (lifting and running) at `?view=dashboard`.
 
 ## Run
 - Install: `pip install -r requirements.txt`
-- Start: `python -m streamlit run app.py` (add `/?view=dashboard` to the address for the dashboard)
+- Start: `python -m streamlit run app.py` 
 - Test: `python -m unittest discover -s tests`
 
 ## Conventions

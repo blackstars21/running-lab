@@ -8,7 +8,7 @@ from unittest import mock
 
 import log_common
 
-PAGE = Path(__file__).resolve().parent.parent / "pages" / "Pain_log.py"
+PAGE = Path(__file__).resolve().parent.parent / "log_tabs" / "pain.py"
 spec = importlib.util.spec_from_file_location("pain_log", PAGE)
 pain_log = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pain_log)
@@ -22,7 +22,7 @@ class PainLogTest(unittest.TestCase):
             log_common.save_log(path, [entry])
             # sync switched off, so a test can never reach a real GitHub repo
             with mock.patch.object(log_common, "_setting", lambda name, default=None: default):
-                saved = pain_log.load_log(path)
+                saved = log_common.load_log(path)
         self.assertEqual(saved, [entry])
         self.assertEqual((saved[0]["where"], saved[0]["start_km"]), ("left knee", 2.5))
 

@@ -2,12 +2,12 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 
 import streamlit as st
 
-from log_common import delete_box, save_and_refresh, start_page, today
+from log_common import delete_box, end_date, load_entries, save_and_refresh, today
 
 LOG_PATH = Path("data/ian/experiments.json")
 
@@ -35,10 +35,6 @@ def start_card(saved: list[dict], card_id: str, day: date) -> list[dict]:
     return [{**c, "started": day.isoformat()} if c["id"] == card_id else c for c in saved]
 
 
-def end_date(card: dict) -> date:
-    return date.fromisoformat(card["started"]) + timedelta(weeks=card["weeks"], days=-1)
-
-
 def status(card: dict, day: date) -> str:
     if not card["started"]:
         return "Not started"
@@ -58,7 +54,9 @@ def show_card(card: dict) -> None:
 
 
 def main() -> None:
-    cards = start_page("Experiments", "🧪", LOG_PATH)
+    cards = load_entries(LOG_PATH)
+    if cards is None:
+        return
     with st.form("card_form", clear_on_submit=False):
         question = st.text_input("My question", placeholder="e.g. Does slow lowering help my calf raises?")
         change = st.text_input("The one thing I change", placeholder="e.g. 3 seconds to lower each rep")
@@ -88,6 +86,3 @@ def main() -> None:
                 save_and_refresh(LOG_PATH, start_card(cards, card["id"], today()), "Experiment started.")
     delete_box(LOG_PATH, cards, "id", lambda c: c["question"])
 
-
-if __name__ == "__main__":
-    main()

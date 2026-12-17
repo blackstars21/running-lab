@@ -42,12 +42,6 @@ class CadenceFadeTest(unittest.TestCase):
         self.assertAlmostEqual(result["last_spm"], 165.0)
         self.assertAlmostEqual(result["speed_change_pct"], -10.0)
 
-    def test_long_run_is_the_longest_of_each_week(self):
-        pick = load_app_functions()["long_runs"]
-        runs = [{"start_time_utc": f"2026-{d}T10:00:00+00:00", "distance_m": m}
-                for d, m in (("11-30", 3000), ("12-06", 8000), ("12-08", 5000))]
-        self.assertEqual([r["distance_m"] for r in pick(runs)], [8000, 5000])
-
 
 if __name__ == "__main__":
     unittest.main()

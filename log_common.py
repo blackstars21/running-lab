@@ -5,7 +5,7 @@ import base64
 import gzip
 import json
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -26,6 +26,11 @@ HISTORY = Path("my-data.db")                  # the dashboard's history, never c
 HISTORY_SEED = Path("seed/history.db.gz")     # starting copy that a private repo may ship
 HISTORY_COPY = "history/my-data.db.gz"        # newest copy, on the data branch
 HISTORY_MARK = Path(".history_pulled")        # this computer has checked GitHub's copy
+
+
+def end_date(card: dict) -> date:
+    """Last day of a started experiment card."""
+    return date.fromisoformat(card["started"]) + timedelta(weeks=card["weeks"], days=-1)
 
 
 def data_branch() -> str:
@@ -195,8 +200,8 @@ def save_log(path: Path, entries: list[dict]) -> None:
     tmp.replace(path)  # a crash part-way never leaves a half-written log
 
 
-def start_page(title: str, icon: str, path: Path) -> list[dict]:
-    """Page set-up shared by the logs. Returns the saved entries."""
+def start_page(title: str, icon: str) -> None:
+    """Page set-up for the Log page: look, history restore, title, the App · Log switch, and any saved-message."""
     st.set_page_config(page_title=title, page_icon=icon, layout="centered")
     ui.style()
     warning = restore_history()
@@ -204,14 +209,17 @@ def start_page(title: str, icon: str, path: Path) -> list[dict]:
         st.warning(warning)
     ui.title(title)
     render_nav(title)
-    try:
-        entries = load_log(path)
-    except (OSError, ValueError):
-        st.error(f"The log file ({path}) can't be read. Nothing has been changed.")
-        st.stop()
     if "log_flash" in st.session_state:
         st.success(st.session_state.pop("log_flash"))
-    return entries
+
+
+def load_entries(path: Path) -> list[dict] | None:
+    """The saved entries of one log, or None (after telling the user) if the file can't be read."""
+    try:
+        return load_log(path)
+    except (OSError, ValueError):
+        st.error(f"The log file ({path}) can't be read. Nothing has been changed.")
+        return None
 
 
 def save_and_refresh(path: Path, entries: list[dict], message: str = "Saved.") -> None:
@@ -228,5 +236,5 @@ def delete_box(path: Path, entries: list[dict], key: str, label) -> None:
         by_key = {e[key]: label(e) for e in reversed(entries)}
         # a fixed key keeps your choice even if the list changes before you press Delete
         chosen = st.selectbox("Entry", list(by_key), format_func=by_key.get, key=f"delete_{path.stem}")
-        if st.button("Delete this entry"):
+        if st.button("Delete this entry", key=f"delete_go_{path.stem}"):
             save_and_refresh(path, [e for e in entries if e[key] != chosen], "Deleted.")

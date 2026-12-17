@@ -23,7 +23,7 @@ A personal running, lifting and rehab app built with Streamlit.
 
 6. Click **Save**, then **Deploy**.
 
-The training dashboard is at the app's address followed by `/?view=dashboard`.
+The app has two places: **App** (Today, Plan, Race, Training, Coach, More) and **Log** (Morning, Pain, Rehab, Experiments). The old `/?view=dashboard` address opens the Training tab.
 
 Community Cloud allows only one app from a private repository at a time.
 
