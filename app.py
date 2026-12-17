@@ -64,7 +64,7 @@ from scipy import stats
 from scipy.optimize import isotonic_regression
 
 import ui
-from log_common import HISTORY_COPY, HISTORY_MARK, PHYSIO_EXERCISES, load_log, restore_history
+from log_common import HISTORY_COPY, HISTORY_MARK, PHYSIO_EXERCISES, end_date, load_log, restore_history
 from nav import morning_line, open_log, render_nav
 
 try:
@@ -76,11 +76,9 @@ except ImportError:  # pragma: no cover - surfaced in the UI instead
 # ===========================================================================
 # Constants & profile configuration
 # ===========================================================================
-PROFILES: dict[str, dict[str, Any]] = {
-    "Ian": {"slug": "ian", "default_hr_max": 196, "default_hr_rest": 52},
-}
 OWNER = "Ian"  # single-user app
-SLUG_TO_NAME = {v["slug"]: k for k, v in PROFILES.items()}
+OWNER_SLUG = "ian"  # folder name under data/ and the suffix of widget keys
+DEFAULT_HR_MAX, DEFAULT_HR_REST = 196, 52
 
 DATA_ROOT = Path("data")
 DB_PATH = Path("my-data.db")  # dashboard history, never committed
@@ -115,11 +113,10 @@ COLORS = {
 }
 
 
-def default_settings(profile_name: str) -> dict:
-    p = PROFILES[profile_name]
+def default_settings() -> dict:
     return {
-        "hr_max": p["default_hr_max"],
-        "hr_rest": p["default_hr_rest"],
+        "hr_max": DEFAULT_HR_MAX,
+        "hr_rest": DEFAULT_HR_REST,
         "cutoff_pace_sec": 390,          # 6:30 /km outdoor GPS reliability floor
         "fastest_pace_sec": 150,         # 2:30 /km sanity cap
         "hr_lag_sec": 25,                # cardiac kinetics lag
@@ -361,7 +358,7 @@ def _read_run_parquet(path_str: str, mtime_ns: int) -> pd.DataFrame:
 class ProfileStore:
     def __init__(self, profile_name: str, gh: GitHubSync | None = None) -> None:
         self.name = profile_name
-        self.slug = PROFILES[profile_name]["slug"]
+        self.slug = OWNER_SLUG
         self.gh = gh or GitHubSync()
         self.dir = DATA_ROOT / self.slug
         self.runs_dir = self.dir / "runs"
@@ -499,7 +496,7 @@ class ProfileStore:
         return _read_run_parquet(str(p), p.stat().st_mtime_ns)
 
     def load_settings(self) -> dict:
-        d = default_settings(self.name)
+        d = default_settings()
         if self.settings_path.exists():
             try:
                 saved = json.loads(self.settings_path.read_text(encoding="utf-8"))
@@ -945,19 +942,6 @@ def cadence_thirds(df: pd.DataFrame) -> dict | None:
             "speed_change_pct": float((last["speed_ms"] / first["speed_ms"] - 1) * 100)}
 
 
-def long_runs(runs: list[dict]) -> list[dict]:
-    """The longest run of each week (Monday start, Singapore dates), oldest first. Walks left out."""
-    longest: dict = {}
-    for m in runs:
-        if m.get("sport") == "walking":
-            continue
-        day = pd.Timestamp(local_date_str(m["start_time_utc"]))
-        week = day - pd.Timedelta(days=day.weekday())
-        if week not in longest or m["distance_m"] > longest[week]["distance_m"]:
-            longest[week] = m
-    return [longest[week] for week in sorted(longest)]
-
-
 def read_strava_export(folder: str | Path) -> tuple[list[tuple[pd.DataFrame, dict]], dict[str, list[str]]]:
     """Read the runs in an unzipped Strava export. Only reads: nothing is saved.
 
@@ -1084,6 +1068,11 @@ HELPER_MUSCLES = (
     (("Traps",),
      ("Farmers Walk",)),
 )
+
+
+def best_1rm_by_exercise(sets: pd.DataFrame) -> pd.Series:
+    """Highest estimated one-rep max (kg) of each exercise in `sets`."""
+    return sets.assign(e=estimate_1rm(sets)).groupby("exercise_title")["e"].max()
 
 
 def weekly_sets_per_muscle(sets: pd.DataFrame) -> pd.DataFrame:
@@ -1260,14 +1249,6 @@ def process_run(grp: pd.DataFrame, settings: dict) -> pd.DataFrame:
     agg["pace_sec"] = 3600.0 / agg["speed_kmh"]
     agg["pace_min"] = agg["pace_sec"] / 60.0
     return agg.reset_index(drop=True)
-
-
-def process_trackpoints(df: pd.DataFrame, settings: dict) -> pd.DataFrame:
-    if df.empty:
-        return pd.DataFrame()
-    parts = [process_run(g, settings) for _, g in df.groupby("run_id", sort=False)]
-    parts = [p for p in parts if not p.empty]
-    return pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
 
 
 @st.cache_data(max_entries=4000, show_spinner=False)
@@ -1967,50 +1948,13 @@ def build_ai_analysis_bundle(
 # ===========================================================================
 # ======================  UI LAYER (Streamlit)  ==============================
 # ===========================================================================
-def _st_version() -> tuple[int, int]:
-    try:
-        parts = st.__version__.split(".")
-        return int(parts[0]), int(parts[1])
-    except Exception:
-        return (1, 0)
-
-
-_NEW_WIDTH_API = _st_version() >= (1, 50)
-_WIDTH_CACHE: dict[str, dict] = {}
-
-
-def full_width(fn=None) -> dict:
-    """
-    `use_container_width` is deprecated in modern Streamlit (replaced by width="stretch").
-    Inspect the installed function so the same code runs on old and new versions.
-    """
-    name = getattr(fn, "__name__", "default")
-    if name not in _WIDTH_CACHE:
-        try:
-            import inspect
-            params = inspect.signature(fn).parameters if fn is not None else {}
-        except (TypeError, ValueError):
-            params = {}
-        if fn is None:
-            _WIDTH_CACHE[name] = {"width": "stretch"} if _NEW_WIDTH_API else {"use_container_width": True}
-        elif _NEW_WIDTH_API and "width" in params:
-            _WIDTH_CACHE[name] = {"width": "stretch"}
-        elif "use_container_width" in params:
-            _WIDTH_CACHE[name] = {"use_container_width": True}
-        else:
-            _WIDTH_CACHE[name] = {}
-    return _WIDTH_CACHE[name]
 
 
 def seg(label: str, options: list, key: str, default=None, fmt=None, hide_label: bool = False):
     default = options[0] if default is None or default not in options else default
-    vis = "collapsed" if hide_label else "visible"
-    if hasattr(st, "segmented_control"):
-        v = st.segmented_control(label, options, default=default, key=key,
-                                 format_func=fmt or str, label_visibility=vis)
-        return v if v is not None else default
-    return st.radio(label, options, index=options.index(default), horizontal=True, key=key,
-                    format_func=fmt or str, label_visibility=vis)
+    v = st.segmented_control(label, options, default=default, key=key, format_func=fmt or str,
+                             label_visibility="collapsed" if hide_label else "visible")
+    return v if v is not None else default
 
 
 def style_fig(fig: go.Figure, height: int = 360, legend: bool = True) -> go.Figure:
@@ -2033,7 +1977,7 @@ def style_fig(fig: go.Figure, height: int = 360, legend: bool = True) -> go.Figu
 
 def show_chart(fig: go.Figure, key: str | None = None) -> None:
     st.plotly_chart(fig, config={"displayModeBar": False, "scrollZoom": False, "responsive": True},
-                    key=key, **full_width(st.plotly_chart))
+                    key=key, width="stretch")
 
 
 def zone_ribbon(zones: list[dict], hr: float | None, active_code: str | None) -> str:
@@ -2064,7 +2008,7 @@ def section(title: str) -> None:
 def _hydrate_once(slug: str, stamp: int = 0) -> dict:
     """Pull from GitHub and migrate legacy data. Runs again whenever the run index file on disk changes under us
     (`stamp`), e.g. a redeploy putting an older copy back, and only replaces the local copy if GitHub knows more."""
-    store = ProfileStore(SLUG_TO_NAME[slug])
+    store = ProfileStore(OWNER)
     return {"note": store.hydrate(refresh=True)}
 
 
@@ -2156,7 +2100,7 @@ def render_planner(ctx: dict) -> None:
                          + (" (rough)" if heat_model["p"] >= 0.1 else "")):
             cc1, cc2 = st.columns([3, 1.3], vertical_alignment="bottom")
             with cc2:
-                if st.button("Use live", key=f"live_dp_{slug}", help="Fetch the current dew point near your last outdoor run", **full_width(st.button)):
+                if st.button("Use live", key=f"live_dp_{slug}", help="Fetch the current dew point near your last outdoor run", width="stretch"):
                     loc = ctx["last_outdoor_loc"] or SG_LATLON
                     dp_now = fetch_current_dew_point(*loc)
                     if dp_now is not None:
@@ -2193,15 +2137,8 @@ def render_planner(ctx: dict) -> None:
         def _on_slide():
             st.session_state[pill_key] = None
 
-        if hasattr(st, "pills"):
-            st.pills("Jump to zone", list(zmap), key=pill_key, on_change=_on_pill, label_visibility="collapsed",
-                     format_func=lambda c: f"{c} {zmap[c]['name']}")
-        else:
-            pcols = st.columns(5)
-            for col, z in zip(pcols, zones):
-                if col.button(z["code"], key=f"preset_{z['code']}_{slug}"):
-                    st.session_state[hr_key] = int(np.clip(z["mid_bpm"], lo_lim, hi_lim))
-                    st.rerun()
+        st.pills("Jump to zone", list(zmap), key=pill_key, on_change=_on_pill, label_visibility="collapsed",
+                 format_func=lambda c: f"{c} {zmap[c]['name']}")
         target_hr = st.slider("Target heart rate (bpm)", lo_lim, hi_lim, step=1, key=hr_key, on_change=_on_slide)
         v_mid, v_lo, v_hi = predict_speed_from_hr(model, target_hr)
         z = zone_for_hr(zones, target_hr)
@@ -2428,7 +2365,7 @@ def render_calibrate(ctx: dict) -> None:
             if rows:
                 st.caption("Green windows are settled (HR drift ≤ 1 bpm/min); amber ones are still climbing, so consider a longer stage or a later window. "
                            "Set **Verified km/h** to your treadmill display or track lap speed.")
-                edited = st.data_editor(pd.DataFrame(rows), hide_index=True, key=f"cal_editor_{slug}_{pick['run_id']}", **full_width(st.data_editor),
+                edited = st.data_editor(pd.DataFrame(rows), hide_index=True, key=f"cal_editor_{slug}_{pick['run_id']}", width="stretch",
                                         column_config={
                                             "Use": st.column_config.CheckboxColumn(width="small"),
                                             "Stage": st.column_config.TextColumn(disabled=True),
@@ -2438,7 +2375,7 @@ def render_calibrate(ctx: dict) -> None:
                                             "HR drift": st.column_config.NumberColumn("Drift bpm/min", disabled=True, format="%+.2f"),
                                             "Env": st.column_config.SelectboxColumn(options=["Indoor", "Outdoor"]),
                                         })
-                if st.button("Add checked stages", type="primary", key=f"cal_add_{slug}", **full_width(st.button)):
+                if st.button("Add checked stages", type="primary", key=f"cal_add_{slug}", width="stretch"):
                     chosen = edited[edited["Use"].fillna(False).astype(bool)]
                     new_pts = list(cal_points)
                     for _, r in chosen.iterrows():
@@ -2459,7 +2396,7 @@ def render_calibrate(ctx: dict) -> None:
             base[col] = None
     edited_tbl = st.data_editor(
         base[["date", "env", "speed_kmh", "hr", "note"]], num_rows="dynamic", hide_index=True,
-        key=f"cal_table_{slug}", **full_width(st.data_editor),
+        key=f"cal_table_{slug}", width="stretch",
         column_config={
             "date": st.column_config.TextColumn("Date", default=datetime.now(timezone.utc).strftime("%Y-%m-%d")),
             "env": st.column_config.SelectboxColumn("Env", options=["Indoor", "Outdoor"], default="Indoor", required=True),
@@ -2469,7 +2406,7 @@ def render_calibrate(ctx: dict) -> None:
         })
     b1, b2 = st.columns([2, 1])
     with b1:
-        if st.button("Save changes", icon=":material/save:", type="primary", key=f"cal_save_{slug}", **full_width(st.button)):
+        if st.button("Save changes", icon=":material/save:", type="primary", key=f"cal_save_{slug}", width="stretch"):
             pts = []
             for _, r in edited_tbl.iterrows():
                 if pd.isna(r["speed_kmh"]) or pd.isna(r["hr"]):
@@ -2482,7 +2419,7 @@ def render_calibrate(ctx: dict) -> None:
             st.session_state["flash"] = store.save_calibration(pts)
             st.rerun()
     with b2:
-        with st.popover("Clear all", icon=":material/delete:", disabled=not cal_points, **full_width(st.popover)):
+        with st.popover("Clear all", icon=":material/delete:", disabled=not cal_points, width="stretch"):
             st.write("Delete every calibration stage for this runner?")
             if st.button("Yes, clear", type="primary", key=f"cal_clear_{slug}"):
                 st.session_state["flash"] = store.save_calibration([])
@@ -2541,7 +2478,7 @@ def coach_experiments(today: date) -> list[str]:
         if not c.get("started"):
             state = "not started"
         else:
-            end = date.fromisoformat(c["started"]) + timedelta(weeks=c["weeks"], days=-1)
+            end = end_date(c)
             state = f"{'running' if end >= today else 'finished'}, {c['started']} to {end.isoformat()}"
         out.append(f"  - [{state}] Question: {_one_line(c['question'])} | Changing: {_one_line(c['change'])} | "
                    f"Measured by: {_one_line(c['measure'])} | Planned length: {c['weeks']} week(s) | "
@@ -2643,8 +2580,8 @@ def coach_lifting(today: date) -> list[str]:
         out.append(f"  - Week of {week}{' (not over yet)' if i == 0 else ''}: {done_sets or 'no workout recorded'}")
 
     before = sets[(day >= start_day - pd.Timedelta(weeks=8)) & (day < start_day) & (sets["set_type"] != "warmup")]
-    now_best = recent.assign(e=estimate_1rm(recent)).groupby("exercise_title")["e"].max().dropna()
-    old_best = before.assign(e=estimate_1rm(before)).groupby("exercise_title")["e"].max()
+    now_best = best_1rm_by_exercise(recent).dropna()
+    old_best = best_1rm_by_exercise(before)
     if not now_best.empty:
         out.append("- Best estimated 1RM, the 4 weeks above (the 8 weeks before them). I train at different gyms, "
                    "so machine weights may not be comparable:")
@@ -2739,7 +2676,7 @@ def render_coach(ctx: dict) -> None:
     notes = st.text_input("Context (sleep, soreness, shoes, incline…)", placeholder="e.g. 5 h sleep, heavy legs from gym", key=f"ai_notes_{slug}")
 
     sk = f"ai_bundle_{slug}"
-    if st.button("Generate prompt", type="primary", key=f"ai_gen_{slug}", **full_width(st.button)):
+    if st.button("Generate prompt", type="primary", key=f"ai_gen_{slug}", width="stretch"):
         with st.spinner("Crunching telemetry…"):
             st.session_state[sk] = (*build_ai_analysis_bundle(
                 ctx["profile"], rs, m, meta, settings, ctx["zones"], ctx["cal_points"], ctx["clean_all"],
@@ -2767,7 +2704,7 @@ def render_coach(ctx: dict) -> None:
     st.caption("Tap the copy icon (top-right of the box), then paste into your AI chat.")
     st.code(text, language="markdown")
     st.download_button("Download .md", icon=":material/download:", data=text.encode("utf-8"), file_name=f"coach_{slug}_{m['run_date']}.md",
-                       mime="text/markdown", key=f"ai_dl_{slug}", **full_width(st.download_button))
+                       mime="text/markdown", key=f"ai_dl_{slug}", width="stretch")
 
 
 # ---------------------------------------------------------------------------
@@ -2807,7 +2744,7 @@ def render_settings(ctx: dict) -> None:
                 adv["filter_dropouts"] = st.checkbox("Reject GPS speed dropouts", bool(settings["filter_dropouts"]))
                 adv["exclude_hills"] = st.checkbox("Exclude hills (>5% grade)", bool(settings["exclude_hills"]))
             adv["cutoff_pace_sec"] = int(cm * 60 + cs)
-        if st.form_submit_button("Save settings", type="primary", **full_width(st.form_submit_button)):
+        if st.form_submit_button("Save settings", type="primary", width="stretch"):
             new = {**adv, "hr_max": int(hr_max), "hr_rest": int(hr_rest), "half_life_days": int(half_life),
                    "manual_heat_offset_bpm": float(heat)}
             if new["hr_rest"] >= new["hr_max"] - 40:
@@ -2836,7 +2773,7 @@ def render_stored_runs(ctx: dict) -> None:
                          "Dew °C": wx.get("dew_c"), "Usable": q, "File": m["file_name"], "_id": m["run_id"]})
         tbl = pd.DataFrame(rows)
         edited = st.data_editor(
-            tbl.drop(columns=["_id"]), hide_index=True, key=f"runs_tbl_{slug}_{store.version()}", **full_width(st.data_editor),
+            tbl.drop(columns=["_id"]), hide_index=True, key=f"runs_tbl_{slug}_{store.version()}", width="stretch",
             disabled=["Date", "Env", "km", "Time", "HR avg/max", "Dew °C", "Usable", "File"],
             column_config={
                 "Delete": st.column_config.CheckboxColumn("Delete", width="small"),
@@ -2847,14 +2784,14 @@ def render_stored_runs(ctx: dict) -> None:
         sel = set(tbl.loc[edited["Delete"].fillna(False).to_numpy(bool), "_id"])
         d1, d2 = st.columns(2)
         with d1:
-            with st.popover(f"Delete {len(sel)} run(s)" if sel else "Delete selected", icon=":material/delete:", disabled=not sel, **full_width(st.popover)):
+            with st.popover(f"Delete {len(sel)} run(s)" if sel else "Delete selected", icon=":material/delete:", disabled=not sel, width="stretch"):
                 st.write(f"Permanently delete {len(sel)} run(s) for {ctx['profile']}? This also removes them from GitHub.")
                 if st.button("Delete permanently", type="primary", key=f"del_go_{slug}"):
                     st.session_state["flash"] = f"Deleted {len(sel)} run(s): {store.delete_runs(sel)}"
                     st.rerun()
         with d2:
             missing = [m for m in meta if not m.get("is_indoor") and not m.get("weather") and m.get("start_lat") is not None]
-            if st.button(f"Fill missing weather ({len(missing)})", disabled=not missing, key=f"wx_fill_{slug}", **full_width(st.button)):
+            if st.button(f"Fill missing weather ({len(missing)})", disabled=not missing, key=f"wx_fill_{slug}", width="stretch"):
                 updates = {}
                 prog = st.progress(0.0)
                 for i, m in enumerate(missing[:40]):
@@ -2876,7 +2813,7 @@ def render_backup(ctx: dict) -> None:
     section("Backup")
     s1, s2 = st.columns(2)
     with s1:
-        if st.button("Re-pull from GitHub", icon=":material/sync:", disabled=not store.gh.enabled, key=f"pull_{slug}", **full_width(st.button),
+        if st.button("Re-pull from GitHub", icon=":material/sync:", disabled=not store.gh.enabled, key=f"pull_{slug}", width="stretch",
                      help="Replace this device's copy with the GitHub copy"):
             _hydrate_once.clear()
             st.session_state["flash"] = store.force_pull()
@@ -2887,7 +2824,7 @@ def render_backup(ctx: dict) -> None:
             frames = [store.load_run(m["run_id"]) for m in meta]
             pd.concat(frames, ignore_index=True).to_parquet(buf, index=False)
             st.download_button("Backup (parquet + JSON)", icon=":material/save:", data=_zip_backup(store, buf.getvalue()),
-                               file_name=f"{slug}_hr_pace_backup.zip", mime="application/zip", key=f"bk_{slug}", **full_width(st.download_button))
+                               file_name=f"{slug}_hr_pace_backup.zip", mime="application/zip", key=f"bk_{slug}", width="stretch")
     if not store.gh.enabled:
         st.caption("GitHub sync is off. Data lives on this server only and can be lost when the app restarts. "
                    "Add `GITHUB_TOKEN`, `GITHUB_REPO` and `GITHUB_BRANCH = \"data\"` to your Streamlit secrets.")
@@ -2971,7 +2908,7 @@ def _add_history_files(files: list) -> list[tuple[str, str]]:
 def render_add_data(store: ProfileStore, meta: list[dict], profile: str) -> None:
     nonce_key = f"upl_nonce_{store.slug}"
     st.session_state.setdefault(nonce_key, 0)
-    files = st.file_uploader("Add data: watch files (.fit, .tcx, .gpx), a Hevy .csv or a Strava .zip", type=None,  # iOS greys out .fit/.tcx when extensions are restricted
+    files = st.file_uploader("Watch files (.fit, .tcx, .gpx), a Hevy .csv or a Strava .zip", type=None,  # iOS greys out .fit/.tcx when extensions are restricted
                              accept_multiple_files=True, key=f"uploader_{store.slug}_{st.session_state[nonce_key]}")
     fetch_wx = st.checkbox("Fetch weather for outdoor runs", value=True, key=f"upl_wx_{store.slug}")
     st.caption("Anything already stored is skipped.")
@@ -3117,7 +3054,7 @@ def render_lifts(sets: pd.DataFrame | None) -> None:
     st.dataframe(pd.DataFrame({
         "Date": recent["start_time"].dt.strftime("%d %b %Y"), "Set": recent["set_type"],
         "kg": recent["weight_kg"], "Reps": recent["reps"],
-    }), hide_index=True, **full_width(st.dataframe))
+    }), hide_index=True, width="stretch")
 
 
 def combine_runs(history: list[dict], saved: list[dict]) -> list[dict]:
@@ -3529,7 +3466,7 @@ def render_run_detail(ctx: dict, m: dict) -> None:
     c4.metric("Avg HR", f"{m['avg_hr']:.0f}" if _has_hr(m) else "—")
     wx = _weather(m)
     bits = []
-    if wx.get("dew_c") is not None:
+    if all(wx.get(k) is not None for k in ("temp_c", "rh_pct", "dew_c")):
         bits.append(f"{wx['temp_c']}°C · RH {wx['rh_pct']:.0f}% · dew point {wx['dew_c']}°C (<b>{dew_point_label(wx['dew_c'])}</b>)")
     if pd.notna(m.get("elev_gain_m")) and m.get("elev_gain_m"):
         bits.append(f"⛰️ +{m['elev_gain_m']:.0f} m")
@@ -3587,14 +3524,14 @@ def render_run_detail(ctx: dict, m: dict) -> None:
         zoom = float(np.clip(np.log2(360 / span) - 1.2, 10, 17))
         fm.update_layout(map=dict(style="carto-darkmatter", center=center, zoom=zoom),
                          height=300, margin=dict(l=0, r=0, t=0, b=0), paper_bgcolor="rgba(0,0,0,0)")
-        st.plotly_chart(fm, config={"displayModeBar": False, "scrollZoom": False}, key=f"map_{slug}", **full_width(st.plotly_chart))
+        st.plotly_chart(fm, config={"displayModeBar": False, "scrollZoom": False}, key=f"map_{slug}", width="stretch")
 
     splits = compute_splits(g, lambda v: bm["slope"] * v + b0)
     if not splits.empty:
         section("Splits vs expected HR")
         st.dataframe(splits.rename(columns={"km": "km", "pace": "Pace", "speed_kmh": "km/h", "hr": "HR",
                                             "exp_hr": "Exp", "delta": "Δ", "cadence": "Cad", "elev_d": "Elev Δ"}),
-                     hide_index=True, **full_width(st.dataframe),
+                     hide_index=True, width="stretch",
                      column_config={"Δ": st.column_config.NumberColumn(format="%+.1f")})
 
 
@@ -3605,14 +3542,15 @@ def render_run_list(ctx: dict, runs: list[dict]) -> None:
         return
     c1, c2, c3 = st.columns(3)
     c1.metric("Runs", len(runs))
-    c2.metric("Total", f"{sum(m['distance_m'] for m in runs) / 1000:.0f} km")
-    c3.metric("Longest", f"{max(m['distance_m'] for m in runs) / 1000:.1f} km")
+    dist = pd.Series([m["distance_m"] for m in runs], dtype=float)
+    c2.metric("Total", f"{dist.sum() / 1000:.0f} km")
+    c3.metric("Longest", f"{dist.max() / 1000:.1f} km")
     newest = list(reversed(runs))
     table = pd.DataFrame([{"Date": local_date_str(r["start_time_utc"]), "km": round(r["distance_m"] / 1000, 2),
                            "Pace": _pace(r), "Avg HR": round(r["avg_hr"]) if _has_hr(r) else None} for r in newest])
     picked = st.dataframe(table, hide_index=True, height=250, on_select="rerun", selection_mode="single-row",
-                          key="run_list", **full_width(st.dataframe)).selection.rows
-    i = picked[0] if picked else 0
+                          key="run_list", width="stretch").selection.rows
+    i = picked[0] if picked and picked[0] < len(newest) else 0
     st.caption("Tap a row to see that run. The newest is shown until you do.")
     section(f"{local_date_str(newest[i]['start_time_utc'])} · {newest[i]['distance_m'] / 1000:.1f} km")
     render_run_detail(ctx, newest[i])
@@ -3678,7 +3616,7 @@ def _problem_table(title: str, rows: list[dict], note: str) -> None:
     section(f"{title} ({len(rows)})")
     st.caption(note)
     if rows:
-        st.dataframe(pd.DataFrame(rows), hide_index=True, **full_width(st.dataframe))
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
 
 
 def render_problems(history: list[dict], saved: list[dict], runs: list[dict], sets: pd.DataFrame | None) -> None:
@@ -3885,9 +3823,9 @@ def render_calendar(runs: list[dict], sets: pd.DataFrame | None) -> None:
         st.session_state["cal_month"] = _shift_month(ym, step)
 
     left, mid, right = st.columns([1, 3, 1], vertical_alignment="center")
-    left.button("‹ Prev", key="cal_prev", on_click=go, args=(-1,), disabled=ym <= lo, **full_width(st.button))
+    left.button("‹ Prev", key="cal_prev", on_click=go, args=(-1,), disabled=ym <= lo, width="stretch")
     mid.markdown(f'<span class="keep-row"></span><div class="cal-month">{date(*ym, 1):%B %Y}</div>', unsafe_allow_html=True)
-    right.button("Next ›", key="cal_next", on_click=go, args=(1,), disabled=ym >= hi, **full_width(st.button))
+    right.button("Next ›", key="cal_next", on_click=go, args=(1,), disabled=ym >= hi, width="stretch")
 
     weeks = month_weeks(*ym)
     in_month = [days.get(d.isoformat()) for w in weeks for d in w if d]
@@ -4124,7 +4062,7 @@ def main() -> None:
     st.set_page_config(page_title="HR ↔ Pace Lab", page_icon="🫀", layout="centered", initial_sidebar_state="collapsed")
     ui.style()
     profile = OWNER
-    slug = PROFILES[profile]["slug"]
+    slug = OWNER_SLUG
     warning = restore_history()
     if warning:
         st.warning(warning)

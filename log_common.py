@@ -5,7 +5,7 @@ import base64
 import gzip
 import json
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -26,6 +26,11 @@ HISTORY = Path("my-data.db")                  # the dashboard's history, never c
 HISTORY_SEED = Path("seed/history.db.gz")     # starting copy that a private repo may ship
 HISTORY_COPY = "history/my-data.db.gz"        # newest copy, on the data branch
 HISTORY_MARK = Path(".history_pulled")        # this computer has checked GitHub's copy
+
+
+def end_date(card: dict) -> date:
+    """Last day of a started experiment card."""
+    return date.fromisoformat(card["started"]) + timedelta(weeks=card["weeks"], days=-1)
 
 
 def data_branch() -> str:

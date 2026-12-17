@@ -91,21 +91,20 @@ Using Plotly, the app then draws:
 
 | Tab | What you see |
 |---|---|
-| **Plan** | The calculator. Choose outdoor/indoor and "my runs" or "calibration" as the data source, set expected dew point, then convert heart rate ↔ pace. Also shows training-zone paces. |
-| **Insights → HR curve** | A scatter of all your clean 15-second points (brighter = more recent), your fitted "current fitness" line, a shaded typical-day range, optional calibration line, and heart-rate zone lines. |
-| **Insights → Fitness** | One dot per run showing the pace you'd hold at an easy heart rate; a trend line shows whether you're getting faster. Plus a heat-cost chart (dew point vs. heart-rate baseline) and a sentence like "your last 3 runs project 8 s/km faster". |
-| **Insights → Run detail** | Pick one run: distance, time, average pace and heart rate, weather, a chart of heart rate and pace over time against "expected" heart rate, a **map** coloured by heart rate (outdoor only), and a table of per-kilometre splits. |
-| **Calibrate** | Instructions for a 25-minute step test, extraction of the steady stages from an uploaded run, and a chart of indoor vs. outdoor lines, whose gap is your measured heat cost. |
-| **Coach** | Pick a run, goal and how hard it felt; the app builds one long text containing your numbers and a small chart, ready to copy into an AI chatbot or download as a `.md` file. |
-| **Data** | Edit settings (max/resting heart rate, fitness memory, advanced signal options via the "Engineer" toggle), see and delete stored runs, re-fetch missing weather, and back up/restore data. |
+| **Today** | Whether the morning check is done, "What to do next", this week's race sessions and buttons to the logs. |
+| **Plan** | The calculator. Choose outdoor/indoor and "my runs" or "calibration" as the data source, set expected dew point, then convert heart rate ↔ pace. Also shows training-zone paces. This is the only place your heat cost is shown. |
+| **Race** | Countdown, the 14-week plan and race-day pacing. |
+| **Training** | The Calendar, Lifts, one weekly distance and long-run chart, and one list of all runs. Pick a run to see distance, time, pace, heart rate, weather, drift, cadence fade, a heart rate and pace chart against "expected" heart rate, a **map** coloured by heart rate (outdoor only) and per-kilometre splits. |
+| **Coach** | Pick a run, goal and how hard it felt; the app builds one long text containing your numbers and a small chart, ready to copy into an AI chatbot or download as a `.md` file. It also shows one sentence on your fitness trend. |
+| **More** | One "Add data" box (watch files, Hevy `.csv`, Strava `.zip`), settings with the advanced options folded away, stored runs, backup, the Calibrate step test, and data problems (including unreadable Strava runs). |
 
 ---
 
-## The training dashboard
+## Training
 
-Start the app, then add `/?view=dashboard` to the address. It is built for one person's data and has no runner switch.
+Open the **Training** tab (the old `/?view=dashboard` address opens it too). It is built for one person's data and has no runner switch.
 
-**Adding data:** open **Add new data** and upload a Hevy export (`.csv`) or a Strava export (`.zip`). Runs and workouts already stored are not added twice; a re-uploaded Hevy workout replaces the stored copy. A workout deleted in Hevy stays in the dashboard.
+**Adding data:** open **More → Add data** and upload a Hevy export (`.csv`) or a Strava export (`.zip`). Runs and workouts already stored are not added twice; a re-uploaded Hevy workout replaces the stored copy. A workout deleted in Hevy stays in the dashboard.
 
 | Page | What you see |
 |---|---|
@@ -135,13 +134,13 @@ Start the app, then add `/?view=dashboard` to the address. It is built for one p
 
 Open the menu with **»** at the top left. If GitHub saving is switched on, entries are copied to the `data` branch; otherwise they stay on this computer.
 
-| Page | What you record | File |
+| Log tab | What you record | File |
 |---|---|---|
-| **Morning check** | Soreness 0–10, hours slept, tiredness 0–10. One entry per day. | `data/ian/morning_log.json` |
-| **Pain log** | After a run: pain 0–10, where, from which kilometre, shoes, gone next morning. | `data/ian/pain_log.json` |
-| **Rehab log** | Exercise, sets, reps, weight, notes. | `data/ian/rehab_log.json` |
+| **Morning** | Soreness 0–10, hours slept, tiredness 0–10. One entry per day. | `data/ian/morning_log.json` |
+| **Pain** | After a run: pain 0–10, where, from which kilometre, shoes, gone next morning. | `data/ian/pain_log.json` |
+| **Rehab** | Exercise, sets, reps, weight, notes. | `data/ian/rehab_log.json` |
 
-The pages are in `pages/`, and the code they share is in `log_common.py`.
+The four tabs live on one page, `pages/Log.py`; their code is in `log_tabs/`, and the code they share is in `log_common.py`.
 
 ---
 

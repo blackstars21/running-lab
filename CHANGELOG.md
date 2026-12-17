@@ -2,6 +2,27 @@
 
 What changed in the app, newest first, in plain English. Add a line here with every change.
 
+## 17 Dec 2026 (streamlining)
+**Changed**
+- The app now has just two places, **App** and **Log**, switched with two buttons at the top. The old six-button row and the Today card are gone.
+- App has six tabs: **Today** (morning check, "What to do next", this week's race sessions, buttons to the logs), **Plan**, **Race**, **Training**, **Coach** and **More**.
+- **Training** holds the Calendar, Lifts, one weekly distance and long-run chart, and one list of all your runs. Tap a row to see that run's chart, map and splits. The old separate run viewers are merged into this one.
+- **More** holds one "Add data" box (watch files, Hevy .csv and Strava .zip all go in the same box), Settings with the advanced options folded away, Stored runs, Backup, Calibrate and Data problems. Runs that couldn't be read are listed only there.
+- **Log** is one page with four tabs: Morning, Pain, Rehab and Experiments.
+- Coach shows one new sentence about your fitness trend.
+- The old `?view=dashboard` link now opens the Training tab.
+- Heat cost now appears only on the Plan tab, and the race plan only on the Race tab (Today shows just this week's sessions).
+
+**Removed**
+- The Compare tab, the Weekly report, the HR curve and Fitness charts, the cadence chart, the week-by-week table, the lifting-sets chart, the Engineer switch (with its equation box, Slope number and Clean bins download) and the Sun mode switch. The maths behind Compare, the heart-rate curve and the fitness trend is still there and still tested.
+
+**Fixed**
+- The dashboard's "What to do next" and the Coach counted unreadable Strava runs differently. Both now count the same way.
+
+**Behind the scenes**
+- Removed unused code, leftovers from when the app had several runners and workarounds for older Streamlit versions. The 1RM "best per exercise" and experiment end-date calculations each now live in one place.
+- Your data, settings and saved values are untouched.
+
 ## 17 Dec 2026
 **New**
 - Dashboard: a Calendar tab. Gym days get a dumbbell, run days a running figure, with monthly totals and Prev/Next month buttons.

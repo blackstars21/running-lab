@@ -22,7 +22,7 @@ class PainLogTest(unittest.TestCase):
             log_common.save_log(path, [entry])
             # sync switched off, so a test can never reach a real GitHub repo
             with mock.patch.object(log_common, "_setting", lambda name, default=None: default):
-                saved = pain_log.load_log(path)
+                saved = log_common.load_log(path)
         self.assertEqual(saved, [entry])
         self.assertEqual((saved[0]["where"], saved[0]["start_km"]), ("left knee", 2.5))
 

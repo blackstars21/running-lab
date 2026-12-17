@@ -7,7 +7,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from log_common import PHYSIO_EXERCISES, delete_box, save_and_refresh, load_entries, today
+from log_common import PHYSIO_EXERCISES, delete_box, load_entries, save_and_refresh, today
 
 LOG_PATH = Path("data/ian/rehab_log.json")
 NEW = "Something new…"

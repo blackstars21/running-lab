@@ -2,12 +2,12 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 
 import streamlit as st
 
-from log_common import delete_box, save_and_refresh, load_entries, today
+from log_common import delete_box, end_date, load_entries, save_and_refresh, today
 
 LOG_PATH = Path("data/ian/experiments.json")
 
@@ -33,10 +33,6 @@ def start_card(saved: list[dict], card_id: str, day: date) -> list[dict]:
     if card["started"]:
         raise ValueError("This experiment has already started.")
     return [{**c, "started": day.isoformat()} if c["id"] == card_id else c for c in saved]
-
-
-def end_date(card: dict) -> date:
-    return date.fromisoformat(card["started"]) + timedelta(weeks=card["weeks"], days=-1)
 
 
 def status(card: dict, day: date) -> str:
