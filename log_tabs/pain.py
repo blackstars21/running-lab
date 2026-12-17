@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 import plotly.graph_objects as go
 import streamlit as st
 
-from log_common import delete_box, load_log, save_and_refresh, start_page, today
+from log_common import delete_box, load_log, save_and_refresh, load_entries, today
 
 LOG_PATH = Path("data/ian/pain_log.json")
 GONE_LABELS = {None: "Not known yet", True: "Yes", False: "No"}
@@ -101,7 +101,9 @@ def pain_chart(entries: list[dict]) -> None:
 
 
 def main() -> None:
-    entries = start_page("After-run pain log", "🩹", LOG_PATH)
+    entries = load_entries(LOG_PATH)
+    if entries is None:
+        return
 
     waiting = [e for e in entries if e["pain"] > 0 and e["gone_next_morning"] is None]
     if waiting:
@@ -147,6 +149,3 @@ def main() -> None:
                   for e in newest], hide_index=True)
     delete_box(LOG_PATH, entries, "id", lambda e: f"{e['date']} · pain {e['pain']} {e['where']}")
 
-
-if __name__ == "__main__":
-    main()

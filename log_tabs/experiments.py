@@ -7,7 +7,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from log_common import delete_box, save_and_refresh, start_page, today
+from log_common import delete_box, save_and_refresh, load_entries, today
 
 LOG_PATH = Path("data/ian/experiments.json")
 
@@ -58,7 +58,9 @@ def show_card(card: dict) -> None:
 
 
 def main() -> None:
-    cards = start_page("Experiments", "🧪", LOG_PATH)
+    cards = load_entries(LOG_PATH)
+    if cards is None:
+        return
     with st.form("card_form", clear_on_submit=False):
         question = st.text_input("My question", placeholder="e.g. Does slow lowering help my calf raises?")
         change = st.text_input("The one thing I change", placeholder="e.g. 3 seconds to lower each rep")
@@ -88,6 +90,3 @@ def main() -> None:
                 save_and_refresh(LOG_PATH, start_card(cards, card["id"], today()), "Experiment started.")
     delete_box(LOG_PATH, cards, "id", lambda c: c["question"])
 
-
-if __name__ == "__main__":
-    main()

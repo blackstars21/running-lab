@@ -4,7 +4,7 @@ import unittest
 from datetime import date
 from pathlib import Path
 
-PAGE = Path(__file__).resolve().parent.parent / "pages" / "Experiments.py"
+PAGE = Path(__file__).resolve().parent.parent / "log_tabs" / "experiments.py"
 spec = importlib.util.spec_from_file_location("experiments", PAGE)
 exp = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(exp)

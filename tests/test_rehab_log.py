@@ -4,7 +4,7 @@ import unittest
 from datetime import date
 from pathlib import Path
 
-PAGE = Path(__file__).resolve().parent.parent / "pages" / "Rehab_log.py"
+PAGE = Path(__file__).resolve().parent.parent / "log_tabs" / "rehab.py"
 spec = importlib.util.spec_from_file_location("rehab_log", PAGE)
 rehab = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(rehab)

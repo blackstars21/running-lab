@@ -6,7 +6,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from log_common import delete_box, save_and_refresh, start_page, today
+from log_common import delete_box, save_and_refresh, load_entries, today
 
 LOG_PATH = Path("data/ian/morning_log.json")
 
@@ -26,7 +26,9 @@ def put_entry(entries: list[dict], entry: dict) -> list[dict]:
 
 
 def main() -> None:
-    entries = start_page("Morning check", "🌅", LOG_PATH)
+    entries = load_entries(LOG_PATH)
+    if entries is None:
+        return
     with st.form("morning_form"):
         day = st.date_input("Date", value=today())
         soreness = st.slider("Soreness (0 = none, 10 = worst)", 0, 10, 0)
@@ -49,6 +51,3 @@ def main() -> None:
                    "Tiredness": e["tiredness"]} for e in reversed(entries)], hide_index=True)
     delete_box(LOG_PATH, entries, "date", lambda e: e["date"])
 
-
-if __name__ == "__main__":
-    main()

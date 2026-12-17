@@ -7,7 +7,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from log_common import PHYSIO_EXERCISES, delete_box, save_and_refresh, start_page, today
+from log_common import PHYSIO_EXERCISES, delete_box, save_and_refresh, load_entries, today
 
 LOG_PATH = Path("data/ian/rehab_log.json")
 NEW = "Something new…"
@@ -35,7 +35,9 @@ def exercise_choices(entries: list[dict]) -> list[str]:
 
 
 def main() -> None:
-    entries = start_page("Rehab log", "🦵", LOG_PATH)
+    entries = load_entries(LOG_PATH)
+    if entries is None:
+        return
     # The picker sits outside the form so that choosing "new" shows the name box straight away.
     picked = st.selectbox("Exercise", [*exercise_choices(entries), NEW])
     with st.form("rehab_form", clear_on_submit=False):
@@ -65,6 +67,3 @@ def main() -> None:
     delete_box(LOG_PATH, entries, "id",
                lambda e: f"{e['date']} · {e['exercise']} · {e['sets']}×{e['reps']}")
 
-
-if __name__ == "__main__":
-    main()

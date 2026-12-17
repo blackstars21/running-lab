@@ -8,7 +8,7 @@ from unittest import mock
 
 import log_common
 
-PAGE = Path(__file__).resolve().parent.parent / "pages" / "Pain_log.py"
+PAGE = Path(__file__).resolve().parent.parent / "log_tabs" / "pain.py"
 spec = importlib.util.spec_from_file_location("pain_log", PAGE)
 pain_log = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pain_log)
