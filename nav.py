@@ -6,11 +6,13 @@ from datetime import date
 import streamlit as st
 
 # Two plain pills in one row, so nothing hides behind the closed side menu.
-NAV_CSS = ("<style>.st-key-navrow{gap:.35rem}.st-key-navrow [data-testid=stPageLink] a{border:1px solid rgba(250,250,250,.2);"
+NAV_CSS = ("<style>.st-key-navrow{gap:.35rem}.st-key-navrow [data-testid=stPageLink] a{border:1px solid rgba(236,234,228,.16);"
            "border-radius:999px;padding:.1rem .9rem;min-height:2rem}"
-           ".st-key-navrow [data-testid=stPageLink] a[disabled]{background:#ECEAE4;border-color:#ECEAE4;opacity:1}"
-           ".st-key-navrow [data-testid=stPageLink] a[disabled] *{color:#0F1316!important;font-weight:600;opacity:1}</style>")
+           ".st-key-navrow [data-testid=stPageLink] a[disabled]{background:var(--chalk);border-color:var(--chalk);opacity:1}"
+           ".st-key-navrow [data-testid=stPageLink] a[disabled] *{color:var(--bg)!important;font-weight:600;opacity:1}</style>")
 LOG_TABS = ["Morning", "Pain", "Rehab", "Experiments"]
+LOG_TAB_LABELS = {"Morning": ":material/wb_twilight: Morning", "Pain": ":material/healing: Pain",
+                  "Rehab": ":material/self_improvement: Rehab", "Experiments": ":material/science: Experiments"}
 
 
 def render_nav(current: str) -> None:
@@ -32,6 +34,6 @@ def morning_line(today: date, morning: list[dict]) -> tuple[str, str, bool]:
     mine = [e for e in morning if e.get("date") == today.isoformat()]
     if mine:
         e = mine[-1]
-        return ("✅", f"Morning check done: soreness {e['soreness']}/10, slept {e['hours_slept']:g} h, "
+        return ("done", f"Morning check done: soreness {e['soreness']}/10, slept {e['hours_slept']:g} h, "
                       f"tiredness {e['tiredness']}/10.", True)
-    return ("🌅", "Morning check not logged yet today (30 seconds).", False)
+    return ("todo", "Morning check not logged yet today (30 seconds).", False)

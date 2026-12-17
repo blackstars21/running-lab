@@ -94,8 +94,7 @@ def pain_chart(entries: list[dict]) -> None:
     fig.update_yaxes(rangemode="tozero")
     fig.update_xaxes(tickformat="%d %b")
     st.plotly_chart(fig, config={"displayModeBar": False})
-    st.caption("A red dot is the kilometre where pain began. The grey line is how far that run was. "
-               "A grey line with no dot means no pain was logged, or no starting kilometre.")
+    st.caption("A red dot is where pain began; the grey line is the run's length.")
     if len(started) < 6:
         st.warning(f"Only {len(started)} long run(s) with a pain starting point. That is too few to show a trend.")
 
