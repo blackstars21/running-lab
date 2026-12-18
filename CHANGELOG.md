@@ -2,6 +2,13 @@
 
 What changed in the app, newest first, in plain English. Add a line here with every change.
 
+## 18 Dec 2026 (cleanup)
+**Fixed**
+- After uploading watch files, the app now warns you if the runs could not be copied to GitHub (they would be lost on a restart). Before, it showed a plain "Added" message.
+**Faster**
+- The backup zip is only built when you press "Prepare backup", not on every tap anywhere in the app.
+- The app reads its history tables once and remembers them until you import something new.
+
 ## 17 Dec 2026 (new look)
 **Changed**
 - New look across the app: a pulse-line logo, small status chips under the title, and calmer section headings with a thin line.

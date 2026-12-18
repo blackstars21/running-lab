@@ -27,6 +27,14 @@ class ImportTest(unittest.TestCase):
         self.assertEqual(self.app["import_hevy"](csv), "Hevy: 0 new workout(s).")
         self.assertEqual(self.count("lifting_sets"), 1)
 
+    def test_a_table_read_is_refreshed_after_the_next_import(self):
+        first = (HEADER + row("2 Dec 2026, 07:00", "Squat (Barbell)", 0, "normal", 60, 5)).encode()
+        second = (HEADER + row("3 Dec 2026, 07:00", "Squat (Barbell)", 0, "normal", 60, 5)).encode()
+        self.app["import_hevy"](first)
+        self.assertEqual(self.count("lifting_sets"), 1)  # read once, so it is remembered
+        self.app["import_hevy"](second)
+        self.assertEqual(self.count("lifting_sets"), 2)  # the file changed, so it is read again
+
     def test_same_strava_export_twice_adds_nothing(self):
         packed = io.BytesIO()
         with zipfile.ZipFile(packed, "w") as z:

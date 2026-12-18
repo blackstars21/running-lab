@@ -2828,11 +2828,15 @@ def render_backup(ctx: dict) -> None:
             st.rerun()
     with s2:
         if meta:
-            buf = io.BytesIO()
-            frames = [store.load_run(m["run_id"]) for m in meta]
-            pd.concat(frames, ignore_index=True).to_parquet(buf, index=False)
-            st.download_button("Backup (parquet + JSON)", icon=":material/save:", data=_zip_backup(store, buf.getvalue()),
-                               file_name=f"{slug}_hr_pace_backup.zip", mime="application/zip", key=f"bk_{slug}", width="stretch")
+            sk = f"backup_zip_{slug}"
+            if st.button("Prepare backup", icon=":material/save:", key=f"bk_prep_{slug}", width="stretch",
+                         help="Packs every run into one zip. Done only when asked, because it takes a moment."):
+                buf = io.BytesIO()
+                pd.concat([store.load_run(m["run_id"]) for m in meta], ignore_index=True).to_parquet(buf, index=False)
+                st.session_state[sk] = _zip_backup(store, buf.getvalue())
+            if sk in st.session_state:
+                st.download_button("Download backup (parquet + JSON)", icon=":material/download:", data=st.session_state[sk],
+                                   file_name=f"{slug}_hr_pace_backup.zip", mime="application/zip", key=f"bk_{slug}", width="stretch")
     if not store.gh.enabled:
         st.caption("GitHub sync is off. Data lives on this server only and can be lost when the app restarts. "
                    "Add `GITHUB_TOKEN`, `GITHUB_REPO` and `GITHUB_BRANCH = \"data\"` to your Streamlit secrets.")
@@ -2861,6 +2865,7 @@ WATCH_EXTENSIONS = (".fit", ".tcx", ".gpx")
 def _add_watch_files(store: ProfileStore, meta: list[dict], profile: str, files: list, fetch_wx: bool) -> None:
     """Read watch files into the app. Leaves its messages in session_state for the caller's rerun to show."""
     existing = list(meta)
+    msg = ""
     items, dups, errors, non_running = [], [], [], []
     with st.status(f"Processing {len(files)} file(s)…", expanded=False) as status:
         for uf in files:
@@ -2888,6 +2893,9 @@ def _add_watch_files(store: ProfileStore, meta: list[dict], profile: str, files:
             status.update(label="Nothing new to add", state="complete" if not errors else "error")
     if items:
         st.session_state["flash"] = f"Added {len(items)} run(s) to {profile}."
+        if store.gh.enabled and msg != "Synced to GitHub":
+            st.session_state["flash_warn_sync"] = (f"Not copied to GitHub ({msg}). The run is only on this server, "
+                                                   "so it is lost if the app restarts. Upload it again to retry.")
     if dups:
         st.session_state["flash_info"] = "Skipped duplicates: " + ", ".join(dups)
     if non_running:
@@ -3107,13 +3115,20 @@ def _has_hr(m: dict) -> bool:
     return pd.notna(m.get("avg_hr")) and m["avg_hr"] > 0
 
 
-def _db_table(table: str) -> pd.DataFrame | None:
-    """A whole table from the database, or None if it is not there yet."""
-    if not DB_PATH.exists():
-        return None
+@st.cache_data(max_entries=16, show_spinner=False)
+def _read_db_table(table: str, path: str, mtime_ns: int, size: int) -> pd.DataFrame | None:
+    # mtime and size are only here so the cache refreshes whenever the database file changes
     if _query_db("SELECT name FROM sqlite_master WHERE type='table' AND name=?", (table,)).empty:
         return None
     return _query_db(f"SELECT * FROM {table}")
+
+
+def _db_table(table: str) -> pd.DataFrame | None:
+    """A whole table from the database, or None if it is not there yet. Read once per change of the file."""
+    if not DB_PATH.exists():
+        return None
+    stat = DB_PATH.stat()
+    return _read_db_table(table, str(DB_PATH.resolve()), stat.st_mtime_ns, stat.st_size)
 
 
 def _update_db(change) -> None:
@@ -4129,7 +4144,7 @@ def main() -> None:
     if hyd.get("note") and not st.session_state.get(f"hyd_shown_{slug}"):
         st.toast(hyd["note"])
         st.session_state[f"hyd_shown_{slug}"] = True
-    for key, fn in (("flash", st.success), ("flash_info", st.info), ("flash_warn", st.warning)):
+    for key, fn in (("flash", st.success), ("flash_warn_sync", st.warning), ("flash_info", st.info), ("flash_warn", st.warning)):
         if st.session_state.get(key):
             fn(st.session_state.pop(key))
     for err in st.session_state.pop("flash_err", []) or []:
