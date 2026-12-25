@@ -417,8 +417,17 @@ class ProfileStore:
             for p in () if keep_local else (self.meta_path, self.settings_path, self.cal_path):
                 raw = self.gh.read_file(self.repo_path(p))
                 if raw is not None:
-                    if p == self.meta_path and (unsent := self._unsent()):
-                        raw = self._joined(json.loads(raw), [m for m in self._index() if m["run_id"] in unsent])
+                    if p == self.meta_path:
+                        try:
+                            theirs = json.loads(raw)
+                        except ValueError:
+                            self.gh.read_failed = True  # damaged on GitHub: keep the list here, upload nothing
+                            continue
+                        try:
+                            waiting = [m for m in self._index() if m["run_id"] in self._unsent()]
+                        except ValueError:
+                            waiting = []  # damaged here: GitHub's list repairs it
+                        raw = self._joined(theirs, waiting) if waiting else raw
                     p.write_bytes(raw)
                     pulled += 1
             for fname in self.gh.list_dir(self.repo_path(self.runs_dir)):

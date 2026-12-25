@@ -139,6 +139,18 @@ class RunStorageTest(unittest.TestCase):
         store.hydrate(refresh=True)
         self.assertEqual(self.ids(self.files[self.meta_path]), ["a", "b", "phone", "c"])
 
+    def test_a_damaged_list_with_an_unsent_run_is_repaired_from_github(self):
+        store = self.unsent()
+        Path(self.meta_path).write_text('[{"run_id": "a"', encoding="utf-8")
+        store.hydrate(refresh=True)
+        self.assertEqual([m["run_id"] for m in store.load_meta()], ["a", "b"])
+
+    def test_a_damaged_list_on_github_does_not_replace_the_one_here(self):
+        store = self.unsent()
+        self.files[self.meta_path] = b'[{"run_id": "a"'
+        store.hydrate(refresh=True)
+        self.assertEqual([m["run_id"] for m in store.load_meta()], ["a", "b", "c"])
+
 
 if __name__ == "__main__":
     unittest.main()
