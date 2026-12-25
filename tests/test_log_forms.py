@@ -60,9 +60,30 @@ class LogFormTest(unittest.TestCase):
         self.assertEqual([c.value for c in at.pills], [None, None])
         self.assertIsNone(at.number_input[0].value)
 
+    def test_another_date_never_keeps_the_scores_of_the_last_one(self):
+        at = self.open("morning")
+        self.fill_morning(at, sore=2, tired=6)
+        at.button[0].click().run()
+        at.date_input[0].set_value(date(2027, 1, 3)).run()
+        self.assertEqual([c.value for c in at.pills] + [at.number_input[0].value], [None] * 3)
+        at.button[0].click().run()
+        self.assertEqual([e["date"] for e in self.saved("morning")], ["2027-01-05"])
+
+    def test_an_old_morning_opens_with_what_was_saved(self):
+        Path("data/ian").mkdir(parents=True)
+        old = [{"date": "2027-01-03", "soreness": 0, "hours_slept": 6.5, "tiredness": 4}]
+        Path("data/ian/morning_log.json").write_text(json.dumps(old))
+        at = self.open("morning")
+        at.date_input[0].set_value(date(2027, 1, 3)).run()
+        self.assertEqual([c.value for c in at.pills] + [at.number_input[0].value], [0, 4, 6.5])
+        at.pills[1].set_value(5)
+        at.button[0].click().run()
+        self.assertFalse(at.exception)
+        self.assertEqual(self.saved("morning"), [{**old[0], "tiredness": 5}])
+
     def test_the_date_on_screen_is_saved_when_midnight_passes(self):
         at = self.open("morning")
-        at.date_input[0].set_value(date(2027, 1, 3))
+        at.date_input[0].set_value(date(2027, 1, 3)).run()
         self.fill_morning(at)
         self.day = date(2027, 1, 6)
         at.button[0].click().run()

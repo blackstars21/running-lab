@@ -28,22 +28,24 @@ def put_entry(entries: list[dict], entry: dict) -> list[dict]:
     return sorted(kept + [entry], key=lambda e: e["date"])
 
 
-def score(label: str, key: str) -> int | None:
-    """Tap chips from 0 to 10. Nothing is chosen until you tap, so a 0 is only saved if you meant it."""
-    return st.pills(label, range(11), key=key)
+def score(label: str, key: str, saved: int | None) -> int | None:
+    """Tap chips from 0 to 10. Nothing is chosen until you tap (or saved earlier), so a 0 is only saved if you meant it."""
+    return st.pills(label, range(11), default=saved if saved in range(11) else None, key=key)
 
 
 def main() -> None:
     entries = load_entries(LOG_PATH)
     if entries is None:
         return
+    # outside the form, so picking a date shows that day: what was saved, or blank
+    day = date_box("Date", "morning_date", "morning_save")
+    saved = next((e for e in entries if e["date"] == day.isoformat()), {})
     with st.form("morning_form"):
-        day = date_box("Date", "morning_date", "morning_save")
-        opened = st.session_state["morning_date_started"]  # a new day starts blank, even on a page left open
-        soreness = score("Soreness (0 = none, 10 = worst)", f"score_sore_{opened}")
-        hours = st.number_input("Hours slept", min_value=0.0, max_value=24.0, value=None, step=0.5, placeholder="e.g. 7.5",
-                                key=f"morning_hours_{opened}")
-        tired = score("How tired do you feel? (0 = fresh, 10 = exhausted)", f"score_tired_{opened}")
+        soreness = score("Soreness (0 = none, 10 = worst)", f"score_sore_{day}", saved.get("soreness"))
+        slept = saved.get("hours_slept")
+        hours = st.number_input("Hours slept", min_value=0.0, max_value=24.0, value=None if slept is None else float(slept),
+                                step=0.5, placeholder="e.g. 7.5", key=f"morning_hours_{day}")
+        tired = score("How tired do you feel? (0 = fresh, 10 = exhausted)", f"score_tired_{day}", saved.get("tiredness"))
         st.caption("Saving a second time for the same date replaces the first.")
         if st.form_submit_button("Save", type="primary", key="morning_save"):
             try:
