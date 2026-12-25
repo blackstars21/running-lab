@@ -2,6 +2,11 @@
 
 What changed in the app, newest first, in plain English. Add a line here with every change.
 
+## 25 Dec 2026 (overnight review)
+**Fixed**
+- If GitHub could only be read partly when the app started, adding a run could erase the missing runs from your list for good. The app now warns you, keeps every run in the list, uploads nothing over GitHub's copy, and fetches the missing runs next time. The same protection covers calibration and settings.
+- If the list of runs is damaged, the app now says so and changes nothing. Before, adding a run replaced the whole list.
+
 ## 18 Dec 2026 (cleanup)
 **Fixed**
 - After uploading watch files, the app now warns you if the runs could not be copied to GitHub (they would be lost on a restart). Before, it showed a plain "Added" message.

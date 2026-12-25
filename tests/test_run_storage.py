@@ -1,0 +1,103 @@
+"""Tests that a failed or half-finished restore can never cost a stored run. A stand-in plays GitHub."""
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+import pandas as pd
+
+from tests.test_tcx import load_app_functions
+
+
+def card(run_id: str, day: int) -> dict:
+    return {"run_id": run_id, "file_name": f"{run_id}.fit", "file_hash": run_id, "duration_sec": 1800.0,
+            "distance_m": 5000.0, "start_time_utc": f"2026-11-{day:02d}T22:00:00+00:00", "is_indoor": False}
+
+
+class Cloud:
+    """GitHub, with `broken` paths that can't be read just now."""
+    enabled = True
+
+    def __init__(self, files: dict, broken=()):
+        self.files, self.broken, self.commits, self.read_failed = files, set(broken), [], False
+
+    def read_file(self, path):
+        if path in self.broken:
+            self.read_failed = True
+            return None
+        return self.files.get(path)
+
+    def list_dir(self, path):
+        return [p.rsplit("/", 1)[1] for p in self.files if p.startswith(path + "/")]
+
+    def commit(self, changes, message):
+        self.commits.append(changes)
+        self.files.update(changes)
+        return True, "Synced to GitHub"
+
+
+class RunStorageTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        old = os.getcwd()
+        os.chdir(tmp.name)
+        self.addCleanup(tmp.cleanup)
+        self.addCleanup(os.chdir, old)
+        self.app = load_app_functions()
+        self.points = pd.DataFrame({"time": pd.to_datetime(["2026-11-05T22:00:00Z"], utc=True), "hr": [140.0]})
+        self.points.to_parquet("one.parquet")
+        raw = Path("one.parquet").read_bytes()
+        self.meta_path = "data/ian/runs_meta.json"
+        self.files = {self.meta_path: json.dumps([card("a", 1), card("b", 2)]).encode(),
+                      "data/ian/runs/a.parquet": raw, "data/ian/runs/b.parquet": raw}
+
+    def store(self, cloud):
+        return self.app["ProfileStore"]("Ian", cloud)
+
+    def ids(self, raw):
+        return [m["run_id"] for m in json.loads(raw)]
+
+    def test_a_run_that_did_not_download_stays_in_the_list_when_another_is_added(self):
+        store = self.store(Cloud(self.files, broken=["data/ian/runs/b.parquet"]))
+        store.hydrate(refresh=True)
+        store.add_runs([(self.points, card("c", 5))])
+        self.assertEqual(self.ids(Path(self.meta_path).read_bytes()), ["a", "b", "c"])
+        self.assertIn("b", self.ids(self.files[self.meta_path]))
+
+    def test_a_run_that_did_not_download_is_fetched_next_time(self):
+        cloud = Cloud(self.files, broken=["data/ian/runs/b.parquet"])
+        store = self.store(cloud)
+        store.hydrate(refresh=True)
+        self.assertEqual(len(store.load_meta()), 1)
+        cloud.broken.clear()
+        store.hydrate(refresh=True)
+        self.assertEqual(len(store.load_meta()), 2)
+
+    def test_nothing_is_uploaded_over_calibration_that_could_not_be_read(self):
+        path = "data/ian/calibration.json"
+        self.files[path] = b'[{"stage": 1}, {"stage": 2}]'
+        store = self.store(Cloud(self.files, broken=[path]))
+        store.hydrate(refresh=True)
+        message = store.save_calibration([{"stage": 3}])
+        self.assertEqual(self.files[path], b'[{"stage": 1}, {"stage": 2}]')
+        self.assertNotIn("Synced", message)
+
+    def test_a_first_save_to_an_empty_github_still_works(self):
+        cloud = Cloud({})
+        store = self.store(cloud)
+        store.hydrate(refresh=True)
+        self.assertEqual(store.add_runs([(self.points, card("a", 1))]), "Synced to GitHub")
+
+    def test_a_damaged_run_list_is_never_replaced_by_a_short_one(self):
+        cloud = Cloud({})
+        cloud.enabled = False
+        store = self.store(cloud)
+        Path(self.meta_path).write_text('[{"run_id": "a"', encoding="utf-8")
+        with self.assertRaises(ValueError):
+            store.add_runs([(self.points, card("c", 5))])
+        self.assertEqual(Path(self.meta_path).read_text(), '[{"run_id": "a"')
+
+
+if __name__ == "__main__":
+    unittest.main()

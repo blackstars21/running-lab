@@ -242,6 +242,7 @@ class GitHubSync:
         self.token = secret("GITHUB_TOKEN")
         self.repo = secret("GITHUB_REPO")
         self.branch = secret("GITHUB_BRANCH", "data")
+        self.read_failed = False  # True once a read failed for any reason other than "no such file"
 
     @property
     def enabled(self) -> bool:
@@ -260,16 +261,21 @@ class GitHubSync:
         try:
             r = self._req("GET", f"/contents/{path}", params={"ref": self.branch},
                           headers={"Accept": "application/vnd.github.raw+json"}, timeout=60)
-            return r.content if r.status_code == 200 else None
         except requests.RequestException:
+            self.read_failed = True
             return None
+        if r.status_code not in (200, 404):
+            self.read_failed = True
+        return r.content if r.status_code == 200 else None
 
     def list_dir(self, path: str) -> list[str]:
         try:
             r = self._req("GET", f"/contents/{path}", params={"ref": self.branch})
         except requests.RequestException:
+            self.read_failed = True
             return []
         if r.status_code != 200:
+            self.read_failed = self.read_failed or r.status_code != 404
             return []
         data = r.json()
         return [d["name"] for d in data if d.get("type") == "file"] if isinstance(data, list) else []
@@ -365,6 +371,7 @@ class ProfileStore:
         self.meta_path = self.dir / "runs_meta.json"
         self.settings_path = self.dir / "user_settings.json"
         self.cal_path = self.dir / "calibration.json"
+        self.mark_path = self.dir / ".pulled"  # GitHub's copy was read completely
         self.runs_dir.mkdir(parents=True, exist_ok=True)
 
     # ---------- paths ----------
@@ -385,21 +392,27 @@ class ProfileStore:
         start). A redeploy can put older copies of the data files back on disk without clearing the marker, so
         GitHub's copy must win at start-up. Then migrate any legacy single-parquet store."""
         note = None
-        mark = self.dir / ".pulled"
+        mark = self.mark_path
+        keep_local = False
+        self.gh.read_failed = False
         if refresh and self.gh.enabled and self.meta_path.exists():
-            # this device is already up to date (or ahead) if it knows every run GitHub knows: leave it alone
+            # this device is already up to date (or ahead) if it knows every run GitHub knows: leave its lists alone
             raw = self.gh.read_file(self.repo_path(self.meta_path))
+            if self.gh.read_failed:
+                mark.unlink(missing_ok=True)  # unsure what GitHub holds, so nothing may be uploaded over it
+                return None
             try:
                 remote_ids = {m["run_id"] for m in json.loads(raw)} if raw else set()
                 local_ids = {m["run_id"] for m in json.loads(self.meta_path.read_text(encoding="utf-8"))}
-                if remote_ids <= local_ids:
+                keep_local = remote_ids <= local_ids
+                if keep_local and all(self.run_path(i).exists() for i in remote_ids):
                     refresh = False
                     mark.touch()
             except (ValueError, KeyError, TypeError):
                 pass
         if self.gh.enabled and (refresh or not (self.meta_path.exists() and mark.exists())):
             pulled = 0
-            for p in (self.meta_path, self.settings_path, self.cal_path):
+            for p in () if keep_local else (self.meta_path, self.settings_path, self.cal_path):
                 raw = self.gh.read_file(self.repo_path(p))
                 if raw is not None:
                     p.write_bytes(raw)
@@ -418,8 +431,11 @@ class ProfileStore:
                             if raw is not None:
                                 p.parent.mkdir(parents=True, exist_ok=True)
                                 p.write_bytes(raw)
-            if pulled:
+            if self.gh.read_failed:
+                mark.unlink(missing_ok=True)  # incomplete: try again next time, and upload nothing until then
+            else:
                 mark.touch()
+            if pulled:
                 note = f"Restored {pulled} file(s) from GitHub"
         migrated = self._migrate_legacy()
         return migrated or note
@@ -455,7 +471,7 @@ class ProfileStore:
                 self.settings_path.write_bytes(settings_p.read_bytes())
             if self.meta_path.exists():
                 changes[self.repo_path(self.meta_path)] = self.meta_path.read_bytes()
-            self.gh.commit(changes, f"Migrate {self.name} to per-run storage")
+            self._commit(changes, f"Migrate {self.name} to per-run storage")
             return f"Upgraded {df['run_id'].nunique()} stored run(s) to the new per-run format"
         return None
 
@@ -523,10 +539,27 @@ class ProfileStore:
         tmp.replace(path)  # atomic on POSIX, so a crash never leaves half-written JSON
         return raw
 
+    def _commit(self, changes: dict[str, bytes | None], message: str) -> tuple[bool, str]:
+        if self.gh.enabled and not self.mark_path.exists():
+            return False, "GitHub's copy couldn't be read completely, so nothing was uploaded over it. Reload the app, then try again"
+        return self.gh.commit(changes, message)
+
+    def _index(self) -> list[dict]:
+        """Every run in the list, also one whose file isn't on this device. Writes start from this, not load_meta()."""
+        if not self.meta_path.exists():
+            return []
+        try:
+            index = json.loads(self.meta_path.read_text(encoding="utf-8"))
+        except ValueError as exc:
+            raise ValueError("The list of runs is damaged, so nothing was changed.") from exc
+        return [m for m in index if m.get("run_id")]
+
     def add_runs(self, items: list[tuple[pd.DataFrame, dict]]) -> str:
-        meta = self.load_meta()
+        meta = self._index()
         changes: dict[str, bytes | None] = {}
         for df, m in items:
+            if not self.run_path(m["run_id"]).exists():
+                meta = [e for e in meta if e["run_id"] != m["run_id"]]  # its file was missing here: store it again
             if find_duplicate(m, meta):  # checked here too, so no caller can store a run twice
                 continue
             buf = io.BytesIO()
@@ -539,20 +572,20 @@ class ProfileStore:
         added = len(changes)
         meta.sort(key=lambda x: x["start_time_utc"])
         changes[self.repo_path(self.meta_path)] = self._write_json(self.meta_path, meta)
-        ok, msg = self.gh.commit(changes, f"Add {added} run(s) for {self.name}")
+        ok, msg = self._commit(changes, f"Add {added} run(s) for {self.name}")
         return msg
 
     def update_meta(self, updates: dict[str, dict], message: str) -> str:
-        meta = self.load_meta()
+        meta = self._index()
         for m in meta:
             if m["run_id"] in updates:
                 m.update(updates[m["run_id"]])
         raw = self._write_json(self.meta_path, meta)
-        ok, msg = self.gh.commit({self.repo_path(self.meta_path): raw}, message)
+        ok, msg = self._commit({self.repo_path(self.meta_path): raw}, message)
         return msg
 
     def delete_runs(self, run_ids: set[str]) -> str:
-        meta = [m for m in self.load_meta() if m["run_id"] not in run_ids]
+        meta = [m for m in self._index() if m["run_id"] not in run_ids]
         changes: dict[str, bytes | None] = {}
         for rid in run_ids:
             p = self.run_path(rid)
@@ -560,17 +593,17 @@ class ProfileStore:
                 p.unlink()
             changes[self.repo_path(p)] = None
         changes[self.repo_path(self.meta_path)] = self._write_json(self.meta_path, meta)
-        ok, msg = self.gh.commit(changes, f"Delete {len(run_ids)} run(s) for {self.name}")
+        ok, msg = self._commit(changes, f"Delete {len(run_ids)} run(s) for {self.name}")
         return msg
 
     def save_settings(self, settings: dict) -> str:
         raw = self._write_json(self.settings_path, settings)
-        ok, msg = self.gh.commit({self.repo_path(self.settings_path): raw}, f"Settings ({self.name})")
+        ok, msg = self._commit({self.repo_path(self.settings_path): raw}, f"Settings ({self.name})")
         return msg
 
     def save_calibration(self, points: list[dict]) -> str:
         raw = self._write_json(self.cal_path, points)
-        ok, msg = self.gh.commit({self.repo_path(self.cal_path): raw}, f"Calibration ({self.name})")
+        ok, msg = self._commit({self.repo_path(self.cal_path): raw}, f"Calibration ({self.name})")
         return msg
 
     def force_pull(self) -> str:
@@ -581,7 +614,7 @@ class ProfileStore:
             return "No data found on GitHub for this runner. Kept this device's copy."
         if self.meta_path.exists():
             self.meta_path.unlink()
-        (self.dir / ".pulled").unlink(missing_ok=True)
+        self.mark_path.unlink(missing_ok=True)
         for p in self.runs_dir.glob("*.parquet"):
             p.unlink()
         return self.hydrate() or "Pulled from GitHub (no remote data found)"
@@ -2887,8 +2920,13 @@ def _add_watch_files(store: ProfileStore, meta: list[dict], profile: str, files:
             existing.append(m)
         if items:
             status.update(label="Saving…")
-            msg = store.add_runs(items)
-            status.update(label=f"Added {len(items)} run(s): {msg}", state="complete")
+            try:
+                msg = store.add_runs(items)
+                status.update(label=f"Added {len(items)} run(s): {msg}", state="complete")
+            except (OSError, ValueError) as exc:
+                errors.append(f"Not saved: {exc}")
+                items = []
+                status.update(label="Not saved", state="error")
         else:
             status.update(label="Nothing new to add", state="complete" if not errors else "error")
     if items:
@@ -4123,6 +4161,8 @@ def main() -> None:
     hyd = _hydrate_once(slug, meta_file.stat().st_mtime_ns if meta_file.exists() else 0)
     if GitHubSync().enabled and not (DATA_ROOT / slug / ".pulled").exists():
         _hydrate_once.clear()  # GitHub wasn't reached: try again next time
+        st.warning("Your runs couldn't all be read from GitHub, so some may be missing here. They are still safe on GitHub. "
+                   "Reload the page before adding or changing anything.")
     ui.title("HR ↔ Pace Lab")
 
     store = ProfileStore(profile)
