@@ -39,6 +39,11 @@ class HevyReaderTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.parse((HEADER + row("yesterday", "Squat", 0, "normal", 40, 5)).encode("utf-8"))
 
+    def test_rejects_a_file_cut_off_part_way(self):
+        whole = HEADER + row("8 Dec 2026, 18:17", "Squat", 0, "normal", 60, 5)
+        with self.assertRaises(ValueError):
+            self.parse(whole[:whole.index(",60,") + 2].encode("utf-8"))  # ends "...,6": not a 6 kg set
+
     def test_rejects_other_files(self):
         with self.assertRaises(ValueError):
             self.parse(b"a,b\n1,2\n")

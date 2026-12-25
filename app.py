@@ -37,6 +37,7 @@ pulls the data branch, so data survives container restarts.
 from __future__ import annotations
 
 import base64
+import csv
 import gzip
 import hashlib
 import html
@@ -372,6 +373,7 @@ class ProfileStore:
         self.settings_path = self.dir / "user_settings.json"
         self.cal_path = self.dir / "calibration.json"
         self.mark_path = self.dir / ".pulled"  # GitHub's copy was read completely
+        self.unsent_path = self.dir / "unsent.base.json"  # ids of runs added here that GitHub doesn't have yet
         self.runs_dir.mkdir(parents=True, exist_ok=True)
 
     # ---------- paths ----------
@@ -415,6 +417,8 @@ class ProfileStore:
             for p in () if keep_local else (self.meta_path, self.settings_path, self.cal_path):
                 raw = self.gh.read_file(self.repo_path(p))
                 if raw is not None:
+                    if p == self.meta_path and (unsent := self._unsent()):
+                        raw = self._joined(json.loads(raw), [m for m in self._index() if m["run_id"] in unsent])
                     p.write_bytes(raw)
                     pulled += 1
             for fname in self.gh.list_dir(self.repo_path(self.runs_dir)):
@@ -438,6 +442,8 @@ class ProfileStore:
             if pulled:
                 note = f"Restored {pulled} file(s) from GitHub"
         migrated = self._migrate_legacy()
+        if self.gh.enabled and self.mark_path.exists() and self._unsent():
+            self._commit_index({}, f"Runs that did not upload earlier ({self.name})")
         return migrated or note
 
     def _legacy_candidates(self) -> list[tuple[Path, Path, Path]]:
@@ -544,6 +550,48 @@ class ProfileStore:
             return False, "GitHub's copy couldn't be read completely, so nothing was uploaded over it. Reload the app, then try again"
         return self.gh.commit(changes, message)
 
+    def _unsent(self) -> set[str]:
+        try:
+            return set(json.loads(self.unsent_path.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            return set()
+
+    @staticmethod
+    def _joined(theirs: list[dict], ours: list[dict]) -> bytes:
+        """GitHub's list plus the runs only this device has, oldest first."""
+        known = {m["run_id"] for m in theirs}
+        both = theirs + [m for m in ours if m["run_id"] not in known]
+        return json.dumps(sorted(both, key=lambda m: m.get("start_time_utc", "")), indent=2, default=str).encode("utf-8")
+
+    def _commit_index(self, changes: dict[str, bytes | None], message: str, changed: set[str] = frozenset()) -> tuple[bool, str]:
+        """Upload the run list, joined with GitHub's, so runs saved from another device are never dropped.
+        `changed`: runs whose details were edited here. A None in `changes` means that run was deleted."""
+        if not self.gh.enabled or not self.mark_path.exists():
+            return self._commit(changes, message)
+        self.gh.read_failed = False
+        raw = self.gh.read_file(self.repo_path(self.meta_path))
+        if self.gh.read_failed:
+            return False, "GitHub can't be reached"
+        try:
+            theirs = json.loads(raw) if raw else []
+        except ValueError:
+            return False, "GitHub's list of runs is damaged, so nothing was uploaded over it"
+        ours = {m["run_id"]: m for m in self._index()}
+        there = {m["run_id"] for m in theirs}
+        theirs = [ours.get(m["run_id"], m) if m["run_id"] in changed else m for m in theirs
+                  if changes.get(self.repo_path(self.run_path(m["run_id"])), b"") is not None]
+        changes = dict(changes)
+        for rid in ours.keys() - there:  # only on this device: its file has to go up too
+            if self.run_path(rid).exists():
+                changes[self.repo_path(self.run_path(rid))] = self.run_path(rid).read_bytes()
+        joined = self._joined(theirs, list(ours.values()))
+        changes[self.repo_path(self.meta_path)] = joined
+        ok, msg = self.gh.commit(changes, message)
+        if ok:
+            self.meta_path.write_bytes(joined)
+            self.unsent_path.unlink(missing_ok=True)
+        return ok, msg
+
     def _index(self) -> list[dict]:
         """Every run in the list, also one whose file isn't on this device. Writes start from this, not load_meta()."""
         if not self.meta_path.exists():
@@ -571,8 +619,9 @@ class ProfileStore:
             return "Nothing new to add"
         added = len(changes)
         meta.sort(key=lambda x: x["start_time_utc"])
-        changes[self.repo_path(self.meta_path)] = self._write_json(self.meta_path, meta)
-        ok, msg = self._commit(changes, f"Add {added} run(s) for {self.name}")
+        self._write_json(self.unsent_path, sorted(self._unsent() | {m["run_id"] for _, m in items}))
+        self._write_json(self.meta_path, meta)
+        ok, msg = self._commit_index(changes, f"Add {added} run(s) for {self.name}")
         return msg
 
     def update_meta(self, updates: dict[str, dict], message: str) -> str:
@@ -580,8 +629,8 @@ class ProfileStore:
         for m in meta:
             if m["run_id"] in updates:
                 m.update(updates[m["run_id"]])
-        raw = self._write_json(self.meta_path, meta)
-        ok, msg = self._commit({self.repo_path(self.meta_path): raw}, message)
+        self._write_json(self.meta_path, meta)
+        ok, msg = self._commit_index({}, message, set(updates))
         return msg
 
     def delete_runs(self, run_ids: set[str]) -> str:
@@ -592,8 +641,9 @@ class ProfileStore:
             if p.exists():
                 p.unlink()
             changes[self.repo_path(p)] = None
-        changes[self.repo_path(self.meta_path)] = self._write_json(self.meta_path, meta)
-        ok, msg = self._commit(changes, f"Delete {len(run_ids)} run(s) for {self.name}")
+        self._write_json(self.meta_path, meta)
+        self._write_json(self.unsent_path, sorted(self._unsent() - run_ids))
+        ok, msg = self._commit_index(changes, f"Delete {len(run_ids)} run(s) for {self.name}")
         return msg
 
     def save_settings(self, settings: dict) -> str:
@@ -607,16 +657,17 @@ class ProfileStore:
         return msg
 
     def force_pull(self) -> str:
-        """Discard the local cache and re-download from GitHub."""
+        """Replace the local copy with GitHub's, but keep (and send) runs GitHub never received."""
         if not self.gh.enabled:
             return "GitHub sync isn't configured"
         if self.gh.read_file(self.repo_path(self.meta_path)) is None:
             return "No data found on GitHub for this runner. Kept this device's copy."
-        if self.meta_path.exists():
-            self.meta_path.unlink()
+        unsent = self._unsent()
+        self._write_json(self.meta_path, [m for m in self._index() if m["run_id"] in unsent])
         self.mark_path.unlink(missing_ok=True)
         for p in self.runs_dir.glob("*.parquet"):
-            p.unlink()
+            if p.stem not in unsent:
+                p.unlink()
         return self.hydrate() or "Pulled from GitHub (no remote data found)"
 
 
@@ -638,7 +689,7 @@ def _finalize_parsed_df(df: pd.DataFrame, file_name: str, file_hash: str, sport:
             df[col] = np.nan
         df[col] = pd.to_numeric(df[col], errors="coerce").astype(float)
 
-    df["time"] = pd.to_datetime(df["time"], utc=True, errors="coerce")
+    df["time"] = pd.to_datetime(df["time"], utc=True, errors="coerce", format="ISO8601")  # each point may be written differently
     df = df.dropna(subset=["time"]).sort_values("time").drop_duplicates(subset=["time"]).reset_index(drop=True)
     if len(df) < 20:
         raise ValueError("too few data points (is this a workout file?)")
@@ -1021,6 +1072,9 @@ def parse_hevy_csv(raw_bytes: bytes) -> pd.DataFrame:
         df = pd.read_csv(io.BytesIO(raw_bytes), encoding="utf-8-sig")
     except Exception as exc:
         raise ValueError(f"not a readable CSV file ({exc})") from exc
+    rows = [row for row in csv.reader(io.StringIO(raw_bytes.decode("utf-8-sig", "replace"))) if row]
+    if len(rows[-1]) != len(rows[0]):  # reading on would replace good sets with half a row
+        raise ValueError("the file is cut off at the end. Export it from Hevy again.")
     missing = [c for c in HEVY_REQUIRED_COLS if c not in df.columns]
     if missing:
         raise ValueError(f"not a Hevy export (missing columns: {', '.join(missing)})")
@@ -2855,7 +2909,7 @@ def render_backup(ctx: dict) -> None:
     s1, s2 = st.columns(2)
     with s1:
         if st.button("Re-pull from GitHub", icon=":material/sync:", disabled=not store.gh.enabled, key=f"pull_{slug}", width="stretch",
-                     help="Replace this device's copy with the GitHub copy"):
+                     help="Fetch GitHub's copy again. Runs that never reached GitHub are kept and sent."):
             _hydrate_once.clear()
             st.session_state["flash"] = store.force_pull()
             st.rerun()
@@ -2933,7 +2987,7 @@ def _add_watch_files(store: ProfileStore, meta: list[dict], profile: str, files:
         st.session_state["flash"] = f"Added {len(items)} run(s) to {profile}."
         if store.gh.enabled and msg != "Synced to GitHub":
             st.session_state["flash_warn_sync"] = (f"Not copied to GitHub ({msg}). The run is only on this server, "
-                                                   "so it is lost if the app restarts. Upload it again to retry.")
+                                                   "so it is lost if the app restarts. To try again, open More and press Re-pull from GitHub.")
     if dups:
         st.session_state["flash_info"] = "Skipped duplicates: " + ", ".join(dups)
     if non_running:

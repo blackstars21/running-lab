@@ -50,6 +50,13 @@ class TcxParsingTest(unittest.TestCase):
         self.assertTrue(139 < meta["avg_hr"] < 150)        # average is sensible
         self.assertAlmostEqual(df["speed_ms"].median(), 3.0, delta=0.3)  # ~3 m/s
 
+    def test_keeps_points_whose_times_are_written_in_two_ways(self):
+        raw = make_tcx().decode()
+        for sec in range(1, 60, 2):
+            raw = raw.replace(f"10:00:{sec:02d}Z", f"10:00:{sec:02d}.000Z")
+        df, _ = load_app_functions()["parse_workout_bytes"](raw.encode(), "mixed.tcx")
+        self.assertEqual(len(df), 60)
+
 
 if __name__ == "__main__":
     unittest.main()

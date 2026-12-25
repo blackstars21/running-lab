@@ -98,6 +98,47 @@ class RunStorageTest(unittest.TestCase):
             store.add_runs([(self.points, card("c", 5))])
         self.assertEqual(Path(self.meta_path).read_text(), '[{"run_id": "a"')
 
+    def test_two_devices_each_adding_a_run_keep_both(self):
+        cloud = Cloud(self.files)
+        store = self.store(cloud)
+        store.hydrate(refresh=True)
+        other = json.loads(self.files[self.meta_path]) + [card("phone", 4)]  # saved from the other device meanwhile
+        self.files[self.meta_path] = json.dumps(other).encode()
+        store.add_runs([(self.points, card("c", 5))])
+        self.assertEqual(self.ids(self.files[self.meta_path]), ["a", "b", "phone", "c"])
+        store.delete_runs({"a"})
+        self.assertEqual(self.ids(self.files[self.meta_path]), ["b", "phone", "c"])
+
+    def unsent(self):
+        """A device holding run "c", which GitHub refused."""
+        cloud = Cloud(self.files)
+        store = self.store(cloud)
+        store.hydrate(refresh=True)
+        working = cloud.commit
+        cloud.commit = lambda changes, message: (False, "GitHub offline")
+        self.assertEqual(store.add_runs([(self.points, card("c", 5))]), "GitHub offline")
+        self.assertNotIn("c", self.ids(self.files[self.meta_path]))
+        cloud.commit = working
+        return store
+
+    def test_a_run_that_did_not_upload_is_sent_at_the_next_start(self):
+        self.unsent().hydrate(refresh=True)
+        self.assertIn("c", self.ids(self.files[self.meta_path]))
+        self.assertIn("data/ian/runs/c.parquet", self.files)
+
+    def test_pulling_again_keeps_and_sends_a_run_that_did_not_upload(self):
+        store = self.unsent()
+        store.force_pull()
+        self.assertEqual([m["run_id"] for m in store.load_meta()], ["a", "b", "c"])
+        self.assertIn("data/ian/runs/c.parquet", self.files)
+
+    def test_an_unsent_run_survives_when_the_other_device_added_one(self):
+        store = self.unsent()
+        other = json.loads(self.files[self.meta_path]) + [card("phone", 4)]
+        self.files[self.meta_path] = json.dumps(other).encode()
+        store.hydrate(refresh=True)
+        self.assertEqual(self.ids(self.files[self.meta_path]), ["a", "b", "phone", "c"])
+
 
 if __name__ == "__main__":
     unittest.main()
