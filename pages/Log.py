@@ -8,7 +8,7 @@ from log_tabs import experiments, morning, pain, rehab
 from nav import LOG_TAB_LABELS, LOG_TABS
 
 start_page("Log", ":material/edit_note:")
-want = st.session_state.pop("_log_tab", None)
+want = st.session_state.get("_log_tab")  # kept, because a changed default resets the tabs
 tabs = st.tabs([LOG_TAB_LABELS[t] for t in LOG_TABS], default=LOG_TAB_LABELS.get(want))
 for tab, page in zip(tabs, (morning, pain, rehab, experiments)):
     with tab:

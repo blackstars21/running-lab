@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 import plotly.graph_objects as go
 import streamlit as st
 
-from log_common import delete_box, load_entries, save_and_refresh, today
+from log_common import date_box, delete_box, load_entries, save_and_refresh
 
 LOG_PATH = Path("data/ian/pain_log.json")
 GONE_LABELS = {None: "Not known yet", True: "Yes", False: "No"}
@@ -27,8 +27,10 @@ def make_entry(day: date, pain: int, where: str, km: float | None, shoes: str, g
         raise ValueError("Pain must be from 0 to 10.")
     if pain > 0 and not where:
         raise ValueError("Say where it hurts.")
+    if pain == 0 and (where or km is not None):
+        raise ValueError("Pain is 0, but you filled in a place or kilometre. Move the pain slider, or clear those two boxes.")
     if pain == 0:
-        where, km, gone = "", None, None  # nothing hurt, so there is nothing to locate or follow up
+        gone = None  # nothing hurt, so there is nothing to follow up
     return {"id": uuid.uuid4().hex, "date": day.isoformat(), "pain": pain, "where": where,
             "start_km": km, "shoes": shoes, "gone_next_morning": gone}
 
@@ -120,15 +122,14 @@ def main() -> None:
     st.subheader("Log a run")
     last_shoes = entries[-1]["shoes"] if entries else ""
     with st.form("pain_form", clear_on_submit=False):
-        day = st.date_input("Run date", value=today())
+        day = date_box("Run date", "pain_date", "pain_save")
         pain = st.slider("Pain (0 = none, 10 = worst)", 0, 10, 0)
         where = st.text_input("Where does it hurt?", placeholder="e.g. left knee")
         km = st.number_input("Kilometre where it started", min_value=0.0, max_value=100.0, value=None, step=0.5, placeholder="optional, e.g. 3.5")
         shoes = st.text_input("Shoes", value=last_shoes)
         gone = st.radio("Gone by the next morning?", list(GONE_LABELS), format_func=GONE_LABELS.get,
                         horizontal=True)
-        st.caption("If pain is 0, the place, kilometre and next-morning answers are not saved.")
-        if st.form_submit_button("Save", type="primary"):
+        if st.form_submit_button("Save", type="primary", key="pain_save"):
             try:
                 entry = make_entry(day, pain, where, km, shoes, gone)
             except ValueError as exc:

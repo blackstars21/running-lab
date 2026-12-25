@@ -27,8 +27,13 @@ class PainLogTest(unittest.TestCase):
         self.assertEqual((saved[0]["where"], saved[0]["start_km"]), ("left knee", 2.5))
 
     def test_no_pain_needs_no_details(self):
-        entry = pain_log.make_entry(date(2026, 12, 1), 0, "knee", 2.0, "Blue pair", True)
+        entry = pain_log.make_entry(date(2026, 12, 1), 0, "", None, "Blue pair", True)
         self.assertEqual((entry["where"], entry["start_km"], entry["gone_next_morning"]), ("", None, None))
+
+    def test_details_typed_with_the_slider_left_at_zero_are_not_thrown_away(self):
+        for where, km in (("knee", None), ("", 3.5)):
+            with self.assertRaises(ValueError):
+                pain_log.make_entry(date(2026, 12, 1), 0, where, km, "", None)
 
     def test_pain_needs_a_place_and_a_sensible_score(self):
         for pain, where in ((3, "  "), (11, "knee")):

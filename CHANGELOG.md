@@ -9,6 +9,19 @@ What changed in the app, newest first, in plain English. Add a line here with ev
 - A run that could not be copied to GitHub is now sent the next time the app starts, or when you press "Re-pull from GitHub". Before, uploading it again was skipped as a duplicate, and "Re-pull" deleted it.
 - A Hevy file that is cut off at the end is now refused. Before, half a row could replace a good set with a wrong weight.
 - Watch files that write some times with fractions of a second no longer lose half their readings.
+- **Log**: after saving in Pain, Rehab or Experiments, the page is meant to stay on that tab instead of jumping to Morning.
+- **Log**: the date you see is the date saved, even if midnight passes before you press Save.
+- **Pain**: if you type a place or kilometre but leave the slider at 0, the app now asks you to fix it. Before, it threw away what you typed.
+- **Rehab**: the exercise picker no longer changes to another exercise after you save.
+- **Today**: during the race plan, the long-run pointer no longer says "build back" or "keep the next one the same", which contradicted the easier weeks and the taper. In race week it names the race day.
+- **Today**: "Your newest data is from ..." is now visible, not folded away. If the morning log can't be read, Today says so instead of saying you haven't logged.
+- **Calibrate**: a new row before 8am no longer gets yesterday's date.
+
+**Changed (more honest numbers)**
+- "Pain and distance" needs 8 weeks instead of 6, and only claims a link when chance is an unlikely explanation.
+- The fitness trend shows its likely range, not just one number.
+- "Heart rate from pace" now warns when the pace is beyond your data, as "Pace from heart rate" already did.
+- Directions that named places that no longer exist now point to More.
 - If the list of runs is damaged, the app now says so and changes nothing. Before, adding a run replaced the whole list.
 
 ## 18 Dec 2026 (cleanup)

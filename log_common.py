@@ -209,8 +209,17 @@ def start_page(title: str, icon: str) -> None:
         st.warning(warning)
     ui.title(title)
     render_nav(title)
-    if "log_flash" in st.session_state:
-        st.success(st.session_state.pop("log_flash"))
+    with st.container():  # always drawn, so a message coming or going can't reset the tabs below it
+        if "log_flash" in st.session_state:
+            st.success(st.session_state.pop("log_flash"))
+
+
+def date_box(label: str, key: str, submit_key: str) -> date:
+    """Date picker that starts on today. The date on screen is the date saved, even if midnight passes before Save."""
+    started = f"{key}_started"  # the day the picker was last set to today
+    if key not in st.session_state or (st.session_state.get(started) != today() and not st.session_state.get(submit_key)):
+        st.session_state[key] = st.session_state[started] = today()
+    return st.date_input(label, key=key)
 
 
 def load_entries(path: Path) -> list[dict] | None:
@@ -227,6 +236,7 @@ def save_and_refresh(path: Path, entries: list[dict], message: str = "Saved.") -
     if path.name in SYNCED_FILES:
         message = f"{message} {push(path)}"
     st.session_state["log_flash"] = message
+    st.session_state["_log_tab"] = path.stem.removesuffix("_log").capitalize()  # stay on the tab you saved from
     st.rerun()
 
 

@@ -2167,7 +2167,7 @@ def render_planner(ctx: dict) -> None:
     else:
         if clean_all.empty:
             empty_state(f"Welcome, {ctx['profile']}!",
-                        "Upload a <b>.fit</b>, <b>.tcx</b> or <b>.gpx</b> run with <b>Add runs</b> above to unlock personal HR pacing.")
+                        "Upload a <b>.fit</b>, <b>.tcx</b> or <b>.gpx</b> run in <b>More</b>, under <b>Add data</b>, to unlock personal HR pacing.")
             return
         model, env_df = model_for_env(clean_all, env_key, settings)
         if model is None:
@@ -2272,6 +2272,7 @@ def render_planner(ctx: dict) -> None:
             tp = p_min * 60 + p_sec
             v_in = pace_sec_to_speed_kmh(tp)
         hr_mid, hr_lo, hr_hi = (float(a) for a in predict_hr_from_speed(model, v_in))
+        out_of_range = v_in < model["v_min"] - 1.0 or v_in > model["v_max"] + 1.0
         z = zone_for_hr(zones, hr_mid)
         active_zone_code = z["code"] if z else None
         zc = z["color"] if z else COLORS["muted"]
@@ -2282,6 +2283,7 @@ def render_planner(ctx: dict) -> None:
   <div class="hero-alt">{esc(z['code'] + ' ' + z['name'] if z else 'Below Z1')}</div></div>
   {zone_ribbon(zones, hr_mid, active_zone_code)}
   <div class="hero-sub">Typical range <b>{hr_lo:.0f} – {hr_hi:.0f} bpm</b> (about 2 days in 3, day-to-day swing included)<br>{esc(z['feel'] if z else 'Very easy')}</div>
+  {'<span class="hero-chip">Extrapolated beyond your data</span>' if out_of_range else ''}
 </div>""", unsafe_allow_html=True)
 
     cls, dot, title, msg = assess_model_confidence(model)
@@ -2354,9 +2356,9 @@ def fitness_trend_line(ctx: dict) -> str | None:
     res = trend_change(e["easy_adj"].iloc[-8:-3], e["easy_adj"].iloc[-3:])
     note = " (weather taken out)" if adjusted and env == "outdoor" else ""
     if res["verdict"] == "faster":
-        return f"Fitness trend: your last 3 {env} runs project {res['diff_sec']:.0f} s/km faster at {easy_hr} bpm than the runs before them{note}."
+        return f"Fitness trend: your last 3 {env} runs project {res['diff_sec']:.0f} s/km faster (likely {res['low_sec']:.0f} to {res['high_sec']:.0f}) at {easy_hr} bpm than the runs before them{note}. A few runs can mislead, so see if it lasts."
     if res["verdict"] == "slower":
-        return (f"Fitness trend: your last 3 {env} runs are {-res['diff_sec']:.0f} s/km slower at {easy_hr} bpm than before{note}, "
+        return (f"Fitness trend: your last 3 {env} runs are {-res['diff_sec']:.0f} s/km slower (likely {-res['high_sec']:.0f} to {-res['low_sec']:.0f}) at {easy_hr} bpm than before{note}, "
                 "which is often tiredness or poor sleep rather than lost fitness.")
     if res["verdict"] == "no clear change":
         return f"Fitness trend: no clear change at {easy_hr} bpm over your recent {env} runs{note}."
@@ -2413,7 +2415,7 @@ def render_calibrate(ctx: dict) -> None:
 
     with st.expander("Extract stages from an uploaded run", expanded=(len(cal_points) < 2 and bool(meta))):
         if not meta:
-            st.caption("Upload your step-test run with Add runs first.")
+            st.caption("Upload your step-test run first: More, under Add data.")
         else:
             opts = {run_label(m): m for m in reversed(meta)}
             pick = opts[st.selectbox("Step-test run", list(opts.keys()), key=f"cal_pick_{slug}")]
@@ -2491,7 +2493,7 @@ def render_calibrate(ctx: dict) -> None:
         base[["date", "env", "speed_kmh", "hr", "note"]], num_rows="dynamic", hide_index=True,
         key=f"cal_table_{slug}", width="stretch",
         column_config={
-            "date": st.column_config.TextColumn("Date", default=datetime.now(timezone.utc).strftime("%Y-%m-%d")),
+            "date": st.column_config.TextColumn("Date", default=pd.Timestamp.now(tz=app_tz()).strftime("%Y-%m-%d")),
             "env": st.column_config.SelectboxColumn("Env", options=["Indoor", "Outdoor"], default="Indoor", required=True),
             "speed_kmh": st.column_config.NumberColumn("km/h", min_value=4.0, max_value=24.0, step=0.1, format="%.2f", required=True),
             "hr": st.column_config.NumberColumn("HR", min_value=70.0, max_value=225.0, step=0.5, format="%.1f", required=True),
@@ -2505,7 +2507,7 @@ def render_calibrate(ctx: dict) -> None:
                 if pd.isna(r["speed_kmh"]) or pd.isna(r["hr"]):
                     continue
                 v = float(r["speed_kmh"])
-                pts.append({"date": str(r["date"]) if pd.notna(r["date"]) else datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+                pts.append({"date": str(r["date"]) if pd.notna(r["date"]) else pd.Timestamp.now(tz=app_tz()).strftime("%Y-%m-%d"),
                             "env": str(r["env"]) if pd.notna(r["env"]) else "Indoor", "speed_kmh": round(v, 2),
                             "pace": kmh_to_pace_str(v), "hr": round(float(r["hr"]), 1),
                             "note": str(r["note"]) if pd.notna(r["note"]) else ""})
@@ -3336,18 +3338,20 @@ def next_steps(runs: list[dict], sets: pd.DataFrame | None, unread: list[str], t
         recent = [km for d, km in run_days if start <= d <= today]
         before = [km for d, km in run_days if base <= d < start]
         if not recent:
-            out.append(f"Running: no run in the last 7 days. The last was {max(d for d, _ in run_days):%d %b}.")
+            out.append(f"Running: no run uploaded for the last 7 days. The last was {max(d for d, _ in run_days):%d %b}.")
         elif not before:
             out.append("Running: first runs after 4 weeks or more off. Build up gently.")
         else:
             long, best = max(recent), max(before)
             change = (long / best - 1) * 100
+            # the race plan already sets the next long run, so generic advice would contradict it (worst in the taper)
+            planned = PLAN_START <= today.date() <= RACE_DATE + timedelta(days=7)
             if change > 10:
                 out.append(f"Long run: {long:.1f} km, {change:.0f}% longer than your best of the 4 weeks before. "
-                           "Keep the next one about the same.")
+                           + ("" if planned else "Keep the next one about the same."))
             elif change < -10:
                 out.append(f"Long run: {long:.1f} km, shorter than your recent best of {best:.1f} km. "
-                           f"There is room to build back towards it.")
+                           + ("" if planned else "There is room to build back towards it."))
             else:
                 out.append(f"Long run: {long:.1f} km, in line with your recent best of {best:.1f} km.")
             usual = sum(before) / 4
@@ -3411,17 +3415,18 @@ def recovery_pointers(runs: list[dict], pain: list[dict], morning: list[dict], t
     for e in pain:
         by_week.setdefault(_week_start(e["date"]), []).append(e["pain"])
     weeks = [w for w in by_week if w in km]
-    if len(weeks) < 6:
-        out.append(f"Pain and distance: not enough data yet ({len(weeks)} of 6 weeks with a pain entry and a run).")
+    if len(weeks) < 8:
+        out.append(f"Pain and distance: not enough data yet ({len(weeks)} of 8 weeks with a pain entry and a run).")
     else:
         mid = float(np.median([km[w] for w in weeks]))
         hi = [np.mean(by_week[w]) for w in weeks if km[w] > mid]
         lo = [np.mean(by_week[w]) for w in weeks if km[w] <= mid]
         if hi and lo:
             gap = float(np.mean(hi) - np.mean(lo))
-            if abs(gap) < 1:
-                out.append(f"Pain and distance: over {len(weeks)} weeks, pain is similar in longer weeks "
-                           f"({np.mean(hi):.1f}/10) and shorter weeks ({np.mean(lo):.1f}/10).")
+            # a gap that week-to-week variation could explain is not a pattern
+            if abs(gap) < 1 or compare_blocks(lo, hi)["verdict"] in ("no clear difference", "not enough data"):
+                out.append(f"Pain and distance: over {len(weeks)} weeks, no clear link. Pain averages {np.mean(hi):.1f}/10 "
+                           f"in longer weeks and {np.mean(lo):.1f}/10 in shorter weeks.")
             else:
                 word = "higher" if gap > 0 else "lower"
                 out.append(f"Pain and distance: over {len(weeks)} weeks, pain averages {np.mean(hi):.1f}/10 in weeks "
@@ -3444,12 +3449,12 @@ def plan_pointers(runs: list[dict], today: pd.Timestamp) -> list[str]:
     cur = race_week_index(today.date())
     if cur is None or today.date() < PLAN_START:
         return []
-    lng = RACE_WEEKS[cur][2]
+    lng = f"long run {RACE_WEEKS[cur][2]}" if cur < len(RACE_WEEKS) - 1 else f"race on {RACE_DATE:%a} {RACE_DATE.day} {RACE_DATE:%b}"
     start = today - pd.Timedelta(days=6)
     recent = [m["distance_m"] / 1000 for m in runs if m.get("sport") != "walking"
               and start <= pd.Timestamp(local_date_str(m["start_time_utc"])) <= today]
     seen = f"your longest run in the last 7 days was {max(recent):.1f} km" if recent else "no run in the last 7 days"
-    return [f"Plan week {cur + 1}: long run {lng}; {seen}."]
+    return [f"Plan week {cur + 1}: {lng}; {seen}."]
 
 
 def record_pointers(path: Path, lines: list[str], today: str) -> list[dict]:
@@ -3480,7 +3485,7 @@ def pointer_review(entry: dict, runs: list[dict], today: pd.Timestamp) -> str:
     return f"Distance: {before:.1f} km in the 7 days up to then, {after:.1f} km in the 7 days after."
 
 
-_WAITING_WORDS = ("not enough data", "nothing logged", "could not be read", "upload newer", "not logged")
+_WAITING_WORDS = ("not enough data", "nothing logged", "could not be read", "not logged")
 _TAGS = {"Running": "t-run", "Lifting": "t-lift", "Pain": "t-pain", "Plan": "t-plan", "Sleep": "t-rest"}
 
 
@@ -4047,7 +4052,7 @@ RACE_HOW = [
     ("Calibration", "Tuesday · W4, W8, W13", "#F2B84B",
      ["Replaces that week's threshold run. About 25 min on the treadmill, 1% incline",
       "5 min easy, then 5 min stages back-to-back at 8.5 → 9.5 → 10.5 → 11.5 km/h",
-      "Upload it, then add it in the Calibrate tab to refresh your pace targets"]),
+      "Upload it in More, then add it under Calibrate there to refresh your pace targets"]),
     ("Long run", "Saturday or Sunday", "#6FD39A",
      ["Easy, heart rate under 153", "“Last X @ 7:00” means finish with X km at 7:00/km", "Heart rate may go higher there"]),
 ]
@@ -4173,9 +4178,9 @@ def render_today(ctx: dict, history: list[dict], saved: list[dict], sets: pd.Dat
     today = pd.Timestamp.now(tz=app_tz()).date()
     try:
         morning_entries = load_log(Path("data/ian/morning_log.json"))
+        icon, text, done = morning_line(today, morning_entries)
     except (OSError, ValueError):
-        morning_entries = []
-    icon, text, done = morning_line(today, morning_entries)
+        text, done = "Your morning log can't be read right now, so this can't show whether today is done.", False
     section("Morning check")
     st.markdown(f'<div class="mstat {"done" if done else ""}"><span class="dot"></span><p>{esc(text)}</p></div>', unsafe_allow_html=True)
     render_next_steps(history, combine_runs(history, saved), sets)
@@ -4238,13 +4243,15 @@ def main() -> None:
     if hyd.get("note") and not st.session_state.get(f"hyd_shown_{slug}"):
         st.toast(hyd["note"])
         st.session_state[f"hyd_shown_{slug}"] = True
+    notices = st.container()  # always drawn, so a message coming or going can't reset the tabs below it
     for key, fn in (("flash", st.success), ("flash_warn_sync", st.warning), ("flash_info", st.info), ("flash_warn", st.warning)):
         if st.session_state.get(key):
-            fn(st.session_state.pop(key))
+            with notices:
+                fn(st.session_state.pop(key))
     for err in st.session_state.pop("flash_err", []) or []:
-        st.error(err)
+        notices.error(err)
     for kind, message in st.session_state.pop("import_results", []):
-        (st.success if kind == "ok" else st.error)(message)
+        (notices.success if kind == "ok" else notices.error)(message)
 
     render_nav("App")
     sets = load_dashboard_sets()

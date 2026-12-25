@@ -6,7 +6,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from log_common import delete_box, load_entries, save_and_refresh, today
+from log_common import date_box, delete_box, load_entries, save_and_refresh
 
 LOG_PATH = Path("data/ian/morning_log.json")
 
@@ -30,12 +30,12 @@ def main() -> None:
     if entries is None:
         return
     with st.form("morning_form"):
-        day = st.date_input("Date", value=today())
+        day = date_box("Date", "morning_date", "morning_save")
         soreness = st.slider("Soreness (0 = none, 10 = worst)", 0, 10, 0)
         hours = st.number_input("Hours slept", min_value=0.0, max_value=24.0, value=None, step=0.5, placeholder="e.g. 7.5")
         tired = st.slider("How tired do you feel? (0 = fresh, 10 = exhausted)", 0, 10, 0)
         st.caption("Saving a second time for the same date replaces the first.")
-        if st.form_submit_button("Save", type="primary"):
+        if st.form_submit_button("Save", type="primary", key="morning_save"):
             try:
                 entry = make_entry(day, soreness, hours, tired)
             except ValueError as exc:

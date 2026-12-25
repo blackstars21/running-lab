@@ -29,6 +29,10 @@ class RehabLogTest(unittest.TestCase):
         choices = rehab.exercise_choices([{"exercise": "Bridge"}, {"exercise": "Calf raises"}])
         self.assertEqual(choices, [*rehab.PHYSIO_EXERCISES, "Bridge"])
 
+    def test_saving_does_not_reorder_the_menu(self):
+        before = [{"exercise": "Aaa"}, {"exercise": "Zzz"}]
+        self.assertEqual(rehab.exercise_choices(before), rehab.exercise_choices([*before, {"exercise": "Aaa"}]))
+
 
 if __name__ == "__main__":
     unittest.main()
