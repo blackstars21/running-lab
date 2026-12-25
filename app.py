@@ -4135,9 +4135,9 @@ def planned_run(day: date) -> dict | None:
         return {"name": "Calibration", "what": "25 min", "color": "#F2B84B", "pace": "8.5 → 11.5 km/h", "pace_sub": "5 min stages",
                 "hr": "No target", "hr_sub": "the plan sets none", "note": "5 min easy, then four 5 min stages. Treadmill, 1% incline."}
     if dow == 1 and thr != RACE_DONE:
-        kmh = REP_KMH[thr.split("× ")[1]]
-        return {"name": "Threshold", "what": thr, "color": "#F0624D", "pace": f"{kmh_to_pace_str(kmh)} /km",
-                "pace_sub": f"{kmh} km/h for each rep", "hr": f"Up to {THRESHOLD_HR_CAP} bpm", "hr_sub": "",
+        kmh = REP_KMH.get(thr.partition("× ")[2])  # None if the plan names a distance without a pace
+        return {"name": "Threshold", "what": thr, "color": "#F0624D", "pace": f"{kmh_to_pace_str(kmh)} /km" if kmh else "Not set",
+                "pace_sub": f"{kmh} km/h for each rep" if kmh else "the plan gives no pace for this", "hr": f"Up to {THRESHOLD_HR_CAP} bpm", "hr_sub": "",
                 "note": f"Warm up 10 min at {EASY_KMH} km/h. 2 min easy between reps. Cool down 5 min. Treadmill, 1% incline."}
     if dow == 3:
         return {"name": "Easy Z2", "what": easy, "color": "#5BB5E8", "pace": f"{kmh_to_pace_str(EASY_KMH)} /km",

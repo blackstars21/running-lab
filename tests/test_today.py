@@ -3,6 +3,7 @@ import os
 import tempfile
 import unittest
 from datetime import date, timedelta
+from unittest import mock
 
 import pandas as pd
 from streamlit.testing.v1 import AppTest
@@ -59,6 +60,15 @@ class TodaysRunTest(unittest.TestCase):
             p = self.app["planned_run"](day)
             if p and p["name"] == "Long run":
                 self.assertTrue(weeks[i // 7][2].startswith(p["what"]))
+
+    def test_a_session_without_a_known_pace_does_not_break_the_page(self):
+        weeks = self.app["RACE_WEEKS"]
+        for text in ("30 min tempo", "3 × 1.5 km", "Rest"):
+            with self.subTest(text), mock.patch.dict(self.app["planned_run"].__globals__,
+                                                     RACE_WEEKS=[(text, *w[1:]) for w in weeks]):
+                html = self.card(date(2026, 12, 22))
+                self.assertIn(text, html)
+                self.assertNotIn("km/h for each rep", html)
 
     def test_a_run_logged_today_is_mentioned(self):
         run = {"start_time_utc": "2026-12-25T23:00:00Z", "distance_m": 6500, "sport": "running"}  # 7 am on the 26th here
