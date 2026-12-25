@@ -34,10 +34,36 @@ class LogFormTest(unittest.TestCase):
     def saved(self, name):
         return json.loads(Path(f"data/ian/{name}_log.json").read_text())
 
+    def fill_morning(self, at, sore=2, tired=0):
+        at.number_input[0].set_value(7.0)
+        for chips, value in zip(at.pills, (sore, tired)):
+            if value is not None:
+                chips.set_value(value)
+
+    def test_morning_scores_must_be_tapped_and_a_tapped_zero_is_saved(self):
+        at = self.open("morning")
+        self.fill_morning(at, sore=None, tired=None)
+        at.button[0].click().run()
+        self.assertIn("soreness and tiredness", at.error[0].value)
+        self.assertFalse(Path("data/ian/morning_log.json").exists())
+        self.fill_morning(at, sore=0, tired=10)
+        at.button[0].click().run()
+        self.assertFalse(at.exception)
+        self.assertEqual([(e["soreness"], e["tiredness"]) for e in self.saved("morning")], [(0, 10)])
+
+    def test_yesterdays_scores_are_not_left_selected_the_next_day(self):
+        at = self.open("morning")
+        self.fill_morning(at)
+        at.button[0].click().run()
+        self.day = date(2027, 1, 6)
+        at.run()
+        self.assertEqual([c.value for c in at.pills], [None, None])
+        self.assertIsNone(at.number_input[0].value)
+
     def test_the_date_on_screen_is_saved_when_midnight_passes(self):
         at = self.open("morning")
         at.date_input[0].set_value(date(2027, 1, 3))
-        at.number_input[0].set_value(7.0)
+        self.fill_morning(at)
         self.day = date(2027, 1, 6)
         at.button[0].click().run()
         self.assertFalse(at.exception)

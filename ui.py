@@ -45,6 +45,10 @@ div[data-testid="stFileUploader"] section { padding: .7rem; border-radius: 10px;
   flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; gap: .4rem; }
 [class*="st-key-zone_pill"] button { flex: 0 0 auto; }
 [data-testid="stButtonGroup"] button { min-height: 2.6rem; }
+/* 0 to 10 tap chips: two rows of thumb-sized squares */
+[class*="st-key-score_"] [data-testid="stButtonGroup"] :is([role="radiogroup"], [role="group"]), [class*="st-key-score_"] [data-testid="stButtonGroup"]:not(:has([role="radiogroup"], [role="group"])) {
+  display: grid !important; grid-template-columns: repeat(6, 1fr); gap: .4rem; }
+[class*="st-key-score_"] button { min-height: 2.75rem; }
 
 /* ---- header ---- */
 .stApp .app-title { font-family: var(--display) !important; font-size: 1.55rem !important; font-weight: 700; letter-spacing: .01em; margin: 0; line-height: 1; white-space: nowrap; }
@@ -159,6 +163,16 @@ div[data-testid="stTabs"] [role="tab"][aria-selected="false"] p { color: var(--s
 .ribbon .pin { position:absolute; top:-5px; width:3px; height:18px; margin-left:-1.5px; background: var(--chalk); border-radius: 2px; box-shadow: 0 0 0 2px var(--surface); }
 .ribbon-lbl { display:flex; justify-content: space-between; font-size: .72rem; color: var(--steel); font-variant-numeric: tabular-nums; }
 
+/* ---- today's run ---- */
+.trun { margin: 0; }
+.trun-what { font-family: var(--display) !important; font-size: 2.5rem; font-weight: 600; line-height: 1.05; color: var(--chalk); margin-top: 4px; }
+.trun .rc-goal small { display:block; font-size: .74rem; color: var(--steel); line-height: 1.35; }
+.trun .rc-goal b { white-space: normal; }
+
+/* ---- run chart: one chart on wide screens, two stacked panels on phones ---- */
+[class*="st-key-runchart_narrow"] { display: none; }
+@media (max-width: 640px) { [class*="st-key-runchart_wide"] { display: none; } [class*="st-key-runchart_narrow"] { display: flex; } }
+
 /* ---- notes ---- */
 .conf { display:flex; gap:10px; align-items:flex-start; padding: 11px 14px; margin: 4px 0 6px; font-size: .84rem; line-height: 1.5;
   color: var(--dim); background: color-mix(in srgb, var(--cc, var(--steel)) 7%, transparent); border-radius: 10px;
@@ -237,6 +251,7 @@ div[data-testid="stTabs"] [role="tab"][aria-selected="false"] p { color: var(--s
 /* today: status card and pointer rows */
 .mstat { display:flex; align-items:center; gap:12px; background: var(--surface); border:1px solid var(--line); border-radius: var(--r-md); padding: 12px 14px; }
 .mstat .dot { flex:none; width:10px; height:10px; border-radius:50%; background: var(--warn); box-shadow: 0 0 0 4px rgba(242,184,75,.16); }
+[data-testid="stElementContainer"]:has(.mstat) + [data-testid="stElementContainer"] { margin-top: .9rem; } /* its button sits clear of it */
 .mstat.done .dot { background: var(--ok); box-shadow: 0 0 0 4px rgba(111,211,154,.16); }
 .mstat p { margin:0; font-size:.9rem; color: var(--dim); line-height:1.45; }
 .ptr { display:grid; grid-template-columns: 4.6rem 1fr; gap: 12px; align-items: baseline; background: var(--surface);

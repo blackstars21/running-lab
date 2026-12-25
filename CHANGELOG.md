@@ -2,6 +2,16 @@
 
 What changed in the app, newest first, in plain English. Add a line here with every change.
 
+## 26 Dec 2026 (overnight review)
+**New**
+- **Today**: a "Today's run" card at the top shows the run your race plan has for today, with its pace and heart-rate range. If there is no run today it says so and names the next one.
+
+**Changed**
+- **Today**: the morning check button now sits right under its reminder, instead of at the bottom of the page.
+- **Log**: soreness and tiredness are now numbers you tap, 0 to 10. Nothing is chosen for you and both are needed, so "0 sore, 0 tired" can't be saved by accident. A new day starts blank.
+- The four small labels (sync, name, runs, cal stages) moved from the top of every tab to **More**.
+- **Training**: on a phone, a run's heart rate and pace are now two charts, one above the other, instead of two lines crossing on one chart.
+
 ## 25 Dec 2026 (overnight review)
 **Fixed**
 - If GitHub could only be read partly when the app started, adding a run could erase the missing runs from your list for good. The app now warns you, keeps every run in the list, uploads nothing over GitHub's copy, and fetches the missing runs next time. The same protection covers calibration and settings.

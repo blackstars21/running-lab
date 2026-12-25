@@ -11,7 +11,10 @@ from log_common import date_box, delete_box, load_entries, save_and_refresh
 LOG_PATH = Path("data/ian/morning_log.json")
 
 
-def make_entry(day: date, soreness: int, hours: float | None, tired: int) -> dict:
+def make_entry(day: date, soreness: int | None, hours: float | None, tired: int | None) -> dict:
+    missing = [name for name, v in (("soreness", soreness), ("tiredness", tired)) if v is None]
+    if missing:
+        raise ValueError(f"Tap a number for {' and '.join(missing)}.")
     if not (0 <= soreness <= 10 and 0 <= tired <= 10):
         raise ValueError("Soreness and tiredness must be from 0 to 10.")
     if hours is None or not 0 <= hours <= 24:
@@ -25,15 +28,22 @@ def put_entry(entries: list[dict], entry: dict) -> list[dict]:
     return sorted(kept + [entry], key=lambda e: e["date"])
 
 
+def score(label: str, key: str) -> int | None:
+    """Tap chips from 0 to 10. Nothing is chosen until you tap, so a 0 is only saved if you meant it."""
+    return st.pills(label, range(11), key=key)
+
+
 def main() -> None:
     entries = load_entries(LOG_PATH)
     if entries is None:
         return
     with st.form("morning_form"):
         day = date_box("Date", "morning_date", "morning_save")
-        soreness = st.slider("Soreness (0 = none, 10 = worst)", 0, 10, 0)
-        hours = st.number_input("Hours slept", min_value=0.0, max_value=24.0, value=None, step=0.5, placeholder="e.g. 7.5")
-        tired = st.slider("How tired do you feel? (0 = fresh, 10 = exhausted)", 0, 10, 0)
+        opened = st.session_state["morning_date_started"]  # a new day starts blank, even on a page left open
+        soreness = score("Soreness (0 = none, 10 = worst)", f"score_sore_{opened}")
+        hours = st.number_input("Hours slept", min_value=0.0, max_value=24.0, value=None, step=0.5, placeholder="e.g. 7.5",
+                                key=f"morning_hours_{opened}")
+        tired = score("How tired do you feel? (0 = fresh, 10 = exhausted)", f"score_tired_{opened}")
         st.caption("Saving a second time for the same date replaces the first.")
         if st.form_submit_button("Save", type="primary", key="morning_save"):
             try:

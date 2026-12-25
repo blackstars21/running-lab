@@ -3634,6 +3634,46 @@ def _detail_points(run_id: str) -> pd.DataFrame:
     return g
 
 
+def run_figure(g: pd.DataFrame, zones: list[dict], slope: float, b0: float, stacked: bool) -> go.Figure:
+    """Heart rate and pace over one run: overlaid with two scales, or `stacked` in two panels for a phone."""
+    t_min = g["elapsed_sec"] / 60
+    spd = g["speed_kmh"].rolling(15, min_periods=3, center=True).median()
+    pace_min = (60.0 / spd).where(spd > 4.0)
+    if stacked:
+        fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.13,
+                            subplot_titles=("Heart rate (bpm)", "Pace (min/km)"))
+        fig.update_annotations(x=0, xanchor="left", font_size=12)
+        hr_at, pace_at = dict(row=1, col=1), dict(row=2, col=1)
+    else:
+        fig = make_subplots(specs=[[{"secondary_y": True}]])
+        hr_at, pace_at = dict(secondary_y=False), dict(secondary_y=True)
+    for z in zones:
+        fig.add_hrect(y0=z["lo_bpm"], y1=z["hi_bpm"], fillcolor=z["color"], opacity=0.06, line_width=0,
+                      **(hr_at if stacked else {}))
+    fig.add_trace(go.Scatter(x=t_min, y=g["hr"], name="HR", line=dict(color=COLORS["hr"], width=1.8),
+                             hovertemplate="%{y:.0f} bpm<extra></extra>"), **hr_at)
+    fig.add_trace(go.Scatter(x=t_min, y=pace_min, name="Pace", line=dict(color=COLORS["pace"], width=1.6),
+                             customdata=[sec_to_pace_str(p * 60) if np.isfinite(p) else "" for p in pace_min],
+                             hovertemplate="%{customdata} /km<extra></extra>"), **pace_at)
+    fig.add_trace(go.Scatter(x=t_min, y=np.where(spd > 4, slope * spd + b0, np.nan), name="Expected HR",
+                             line=dict(color=COLORS["cal"], width=1.4, dash="dot"),
+                             hovertemplate="exp %{y:.0f}<extra></extra>"), **hr_at)
+    pv = pace_min.dropna()
+    if not pv.empty:
+        lo, hi = pv.quantile(0.02), pv.quantile(0.98)
+        ticks = np.arange(math.floor(lo * 2) / 2, hi + 0.5, 0.5)
+        fig.update_yaxes(range=[hi + 0.2, lo - 0.2], showgrid=stacked, tickvals=ticks,
+                         ticktext=[sec_to_pace_str(t * 60) for t in ticks], title=None if stacked else "Pace", **pace_at)
+    if not stacked:
+        fig.update_yaxes(title="HR (bpm)", secondary_y=False)
+    fig.update_xaxes(title="Elapsed (min)", **(pace_at if stacked else {}))
+    fig.update_layout(hovermode="x unified")
+    style_fig(fig, 460 if stacked else 320)
+    if stacked:
+        fig.update_layout(legend_y=1.07, margin_t=58)
+    return fig
+
+
 def render_run_detail(ctx: dict, m: dict) -> None:
     zones, settings, slug = ctx["zones"], ctx["settings"], ctx["slug"]
     g = _detail_points(m["run_id"])
@@ -3666,30 +3706,9 @@ def render_run_detail(ctx: dict, m: dict) -> None:
     env = "Indoor" if _is_indoor(m) else "Outdoor"
     bm = resolve_benchmark(ctx["cal_points"], ctx["clean_all"], settings, env)
     b0 = bm["b0_in"] if env == "Indoor" else bm["b0_out"]
-    t_min = g["elapsed_sec"] / 60
-    spd = g["speed_kmh"].rolling(15, min_periods=3, center=True).median()
-    pace_min = (60.0 / spd).where(spd > 4.0)
-    fig = make_subplots(specs=[[{"secondary_y": True}]])
-    for z in zones:
-        fig.add_hrect(y0=z["lo_bpm"], y1=z["hi_bpm"], fillcolor=z["color"], opacity=0.06, line_width=0)
-    fig.add_trace(go.Scatter(x=t_min, y=g["hr"], name="HR", line=dict(color=COLORS["hr"], width=1.8),
-                             hovertemplate="%{y:.0f} bpm<extra></extra>"), secondary_y=False)
-    fig.add_trace(go.Scatter(x=t_min, y=pace_min, name="Pace", line=dict(color=COLORS["pace"], width=1.6),
-                             customdata=[sec_to_pace_str(p * 60) if np.isfinite(p) else "" for p in pace_min],
-                             hovertemplate="%{customdata} /km<extra></extra>"), secondary_y=True)
-    fig.add_trace(go.Scatter(x=t_min, y=np.where(spd > 4, bm["slope"] * spd + b0, np.nan), name="Expected HR",
-                             line=dict(color=COLORS["cal"], width=1.4, dash="dot"),
-                             hovertemplate="exp %{y:.0f}<extra></extra>"), secondary_y=False)
-    pv = pace_min.dropna()
-    if not pv.empty:
-        lo, hi = pv.quantile(0.02), pv.quantile(0.98)
-        ticks = np.arange(math.floor(lo * 2) / 2, hi + 0.5, 0.5)
-        fig.update_yaxes(secondary_y=True, range=[hi + 0.2, lo - 0.2], showgrid=False,
-                         tickvals=ticks, ticktext=[sec_to_pace_str(t * 60) for t in ticks], title="Pace")
-    fig.update_yaxes(title="HR (bpm)", secondary_y=False)
-    fig.update_xaxes(title="Elapsed (min)")
-    fig.update_layout(hovermode="x unified")
-    show_chart(style_fig(fig, 320), key=f"detail_chart_{slug}")
+    for shape, stacked in (("wide", False), ("narrow", True)):  # ui.py shows the one that fits the screen
+        with st.container(key=f"runchart_{shape}"):
+            show_chart(run_figure(g, zones, bm["slope"], b0, stacked), key=f"detail_chart_{shape}_{slug}")
 
     if env == "Outdoor" and g["lat"].notna().any():
         gg = g.dropna(subset=["lat", "lon"]).iloc[::3]
@@ -4072,18 +4091,21 @@ RACE_WEEKS = [
     (RACE_CAL, "30 min", "12 km, last 3 @ 7:00", 12, "Taper"),
     ("2 × 1 km", "20 min", "RACE", 21.1, "Race week"),
 ]
+# the plan's own targets, used by the Race tab and by "Today's run"
+REP_KMH = {"1 km": 10.7, "2 km": 10.5}
+EASY_KMH, EASY_HR, THRESHOLD_HR_CAP = 8.5, (140, 153), 178
 RACE_HOW = [
     ("Threshold", "Tuesday", "#F0624D",
-     ["Warm up 10 min at 8.5 km/h", "1 km reps at 10.7 km/h", "2 km reps at 10.5 km/h",
-      "2 min easy at 6.0 km/h between reps", "Cool down 5 min", "Treadmill, 1% incline · HR cap 178"]),
+     [f"Warm up 10 min at {EASY_KMH} km/h", *(f"{rep} reps at {kmh} km/h" for rep, kmh in REP_KMH.items()),
+      "2 min easy at 6.0 km/h between reps", "Cool down 5 min", f"Treadmill, 1% incline · HR cap {THRESHOLD_HR_CAP}"]),
     ("Easy Z2", "Thursday", "#5BB5E8",
-     ["Heart rate 140–153 bpm", "Never above 153", "Indoors, start at 8.5 km/h"]),
+     [f"Heart rate {EASY_HR[0]}–{EASY_HR[1]} bpm", f"Never above {EASY_HR[1]}", f"Indoors, start at {EASY_KMH} km/h"]),
     ("Calibration", "Tuesday · W4, W8, W13", "#F2B84B",
      ["Replaces that week's threshold run. About 25 min on the treadmill, 1% incline",
       "5 min easy, then 5 min stages back-to-back at 8.5 → 9.5 → 10.5 → 11.5 km/h",
       "Upload it in More, then add it under Calibrate there to refresh your pace targets"]),
     ("Long run", "Saturday or Sunday", "#6FD39A",
-     ["Easy, heart rate under 153", "“Last X @ 7:00” means finish with X km at 7:00/km", "Heart rate may go higher there"]),
+     [f"Easy, heart rate under {EASY_HR[1]}", "“Last X @ 7:00” means finish with X km at 7:00/km", "Heart rate may go higher there"]),
 ]
 RACE_RULES = [
     "Tired or sore: drop the threshold run first.",
@@ -4099,6 +4121,67 @@ def race_week_index(today: date) -> int | None:
     if today > RACE_DATE:
         return None
     return max(0, min(len(RACE_WEEKS) - 1, (today - PLAN_START).days // 7))
+
+
+def planned_run(day: date) -> dict | None:
+    """The race plan's session for one day: what, pace and heart rate, all taken from the plan. None if there is none."""
+    if not PLAN_START <= day <= RACE_DATE:
+        return None
+    cur = race_week_index(day)
+    thr, easy, lng, _km, _tag = RACE_WEEKS[cur]
+    race_week = cur == len(RACE_WEEKS) - 1
+    dow = day.weekday()
+    if dow == 1 and thr == RACE_CAL:
+        return {"name": "Calibration", "what": "25 min", "color": "#F2B84B", "pace": "8.5 → 11.5 km/h", "pace_sub": "5 min stages",
+                "hr": "No target", "hr_sub": "the plan sets none", "note": "5 min easy, then four 5 min stages. Treadmill, 1% incline."}
+    if dow == 1 and thr != RACE_DONE:
+        kmh = REP_KMH[thr.split("× ")[1]]
+        return {"name": "Threshold", "what": thr, "color": "#F0624D", "pace": f"{kmh_to_pace_str(kmh)} /km",
+                "pace_sub": f"{kmh} km/h for each rep", "hr": f"Up to {THRESHOLD_HR_CAP} bpm", "hr_sub": "",
+                "note": f"Warm up 10 min at {EASY_KMH} km/h. 2 min easy between reps. Cool down 5 min. Treadmill, 1% incline."}
+    if dow == 3:
+        return {"name": "Easy Z2", "what": easy, "color": "#5BB5E8", "pace": f"{kmh_to_pace_str(EASY_KMH)} /km",
+                "pace_sub": f"to start, {EASY_KMH} km/h", "hr": f"{EASY_HR[0]}–{EASY_HR[1]} bpm",
+                "hr_sub": f"never above {EASY_HR[1]}", "note": "Indoors. Let your heart rate decide the pace."}
+    if day == RACE_DATE:
+        return {"name": RACE_NAME, "what": "Race day", "color": "#ECEAE4", "pace": "7:00 /km", "pace_sub": "7:10–7:15 for the first 3 km",
+                "hr": "No target", "hr_sub": "the plan sets none", "note": "The kilometre plan is on the Race tab."}
+    if dow >= 5 and not race_week:
+        dist, _, last = lng.partition(", last ")
+        last = last.split(" @")[0]
+        return {"name": "Long run", "what": dist, "color": "#6FD39A",
+                "pace": f"7:00 /km for the last {last} km" if last else "Easy",
+                "pace_sub": "easy before that" if last else "the plan sets no pace, go by heart rate",
+                "hr": f"Under {EASY_HR[1]} bpm", "hr_sub": f"may go higher in the last {last} km" if last else "",
+                "note": "Planned for today or tomorrow." if dow == 5 else "Only if you didn't run it yesterday."}
+    return None
+
+
+def todays_run_html(today: date, runs: list[dict]) -> str:
+    """The card at the top of Today: the planned run, or plainly that there is none and what comes next."""
+    km = sum(m["distance_m"] for m in runs
+             if m.get("sport") != "walking" and local_date_str(m["start_time_utc"]) == today.isoformat()) / 1000
+    logged = f'<div class="rc-status">Already logged today: {km:.1f} km.</div>' if km else ""
+    p = planned_run(today)
+    if p:
+        def box(label: str, value: str, sub: str) -> str:
+            return f'<div><span>{label}</span><b>{esc(value)}</b><small>{esc(sub)}</small></div>'
+        return (f'<div class="hero trun" style="--zc:{p["color"]}"><div class="hero-zone"><i></i><b>{esc(p["name"])}</b></div>'
+                f'<div class="trun-what">{esc(p["what"])}</div>'
+                f'<div class="rc-goal">{box("Pace", p["pace"], p["pace_sub"])}{box("Heart rate", p["hr"], p["hr_sub"])}</div>'
+                f'<div class="rc-status">{esc(p["note"])}</div>{logged}</div>')
+    if today > RACE_DATE:
+        why = "The race plan is finished."
+    elif today < PLAN_START:
+        why = f"The race plan starts on Mon {PLAN_START.day} {PLAN_START:%b}."
+    else:
+        after = next(d for i in range(1, 8) if planned_run(d := today + timedelta(days=i)))
+        nxt = planned_run(after)
+        why = f"Next in your plan: {after:%a}, {nxt['name']}, {nxt['what']}."
+        if today.weekday() == 1 and RACE_WEEKS[race_week_index(today)][0] == RACE_DONE:
+            why = "This week's threshold run was done early. " + why
+    return (f'<div class="hero trun"><div class="hero-zone"><b>No run planned today</b></div>'
+            f'<div class="rc-status">{esc(why)}</div>{logged}</div>')
 
 
 def race_week_html(today: date) -> str:
@@ -4210,19 +4293,32 @@ def render_today(ctx: dict, history: list[dict], saved: list[dict], sets: pd.Dat
         icon, text, done = morning_line(today, morning_entries)
     except (OSError, ValueError):
         text, done = "Your morning log can't be read right now, so this can't show whether today is done.", False
+    runs = combine_runs(history, saved)
+    section("Today's run")
+    st.markdown(todays_run_html(today, runs), unsafe_allow_html=True)
     section("Morning check")
     st.markdown(f'<div class="mstat {"done" if done else ""}"><span class="dot"></span><p>{esc(text)}</p></div>', unsafe_allow_html=True)
-    render_next_steps(history, combine_runs(history, saved), sets)
+    st.button("Change morning check" if done else "Log morning check", key="log_Morning", on_click=open_log, args=("Morning",),
+              type="secondary" if done else "primary", width="stretch")
+    render_next_steps(history, runs, sets)
     week = race_week_html(today)
     if week:
         st.markdown(week, unsafe_allow_html=True)
     section("Logs")
     with st.container(horizontal=True, key="today_logs"):
-        for tab, label in (("Morning", "Morning check"), ("Pain", "Pain"), ("Rehab", "Rehab"), ("Experiments", "Experiments")):
-            st.button(label, key=f"log_{tab}", on_click=open_log, args=(tab,), type="secondary" if done or tab != "Morning" else "primary")
+        for tab, label in (("Pain", "Pain"), ("Rehab", "Rehab"), ("Experiments", "Experiments")):
+            st.button(label, key=f"log_{tab}", on_click=open_log, args=(tab,))
+
+
+def status_pills(profile: str, synced: bool, runs: int, stages: int) -> str:
+    dot, sync_txt = ("#6FD39A", "GitHub sync") if synced else ("#F2B84B", "On-device only")
+    return (f'<div class="app-sub"><span class="pill"><span class="sync-dot" style="background:{dot};margin:0"></span>{sync_txt}</span>'
+            f'<span class="pill">{esc(profile)}</span><span class="pill">{runs} runs</span>'
+            f'<span class="pill">{stages} cal stages</span></div>')
 
 
 def render_more(ctx: dict, history: list[dict], saved: list[dict], sets: pd.DataFrame | None) -> None:
+    st.markdown(status_pills(ctx["profile"], ctx["store"].gh.enabled, len(ctx["meta"]), len(ctx["cal_points"])), unsafe_allow_html=True)
     section("Add data")
     render_add_data(ctx["store"], ctx["meta"], ctx["profile"])
     render_settings(ctx)
@@ -4260,12 +4356,6 @@ def main() -> None:
     with st.spinner("Crunching runs…"):
         clean_all = build_clean_dataset(store, meta, settings)
     zones = build_hr_zones(int(settings["hr_max"]), int(settings["hr_rest"]))
-
-    dot = "#6FD39A" if store.gh.enabled else "#F2B84B"
-    sync_txt = "GitHub sync" if store.gh.enabled else "On-device only"
-    st.markdown(f'<div class="app-sub"><span class="pill"><span class="sync-dot" style="background:{dot};margin:0"></span>{sync_txt}</span>'
-                f'<span class="pill">{esc(profile)}</span><span class="pill">{len(meta)} runs</span>'
-                f'<span class="pill">{len(cal_points)} cal stages</span></div>', unsafe_allow_html=True)
 
     if fitdecode is None:
         st.warning("`fitdecode` isn't installed, so .fit uploads are disabled. Add it to requirements.txt.")
