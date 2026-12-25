@@ -65,6 +65,34 @@ class RunStorageTest(unittest.TestCase):
         self.assertEqual(self.ids(Path(self.meta_path).read_bytes()), ["a", "b", "c"])
         self.assertIn("b", self.ids(self.files[self.meta_path]))
 
+    def test_an_edit_made_while_github_is_down_is_sent_later_not_undone(self):
+        for restart in (False, True):
+            with self.subTest(restart=restart):
+                cloud = Cloud(dict(self.files))
+                store = self.store(cloud)
+                store.hydrate(refresh=True)
+                cloud.broken.add(self.meta_path)
+                store.update_meta({"a": {"name": "renamed"}}, "Edit")
+                cloud.broken.clear()
+                if restart:
+                    store.hydrate(refresh=True)
+                else:
+                    store.add_runs([(self.points, card("c", 5))])
+                for raw in (cloud.files[self.meta_path], Path(self.meta_path).read_bytes()):
+                    self.assertEqual({m["run_id"]: m.get("name") for m in json.loads(raw)}["a"], "renamed")
+
+    def test_an_unsent_edit_survives_new_runs_from_another_device(self):
+        cloud = Cloud(self.files)
+        store = self.store(cloud)
+        store.hydrate(refresh=True)
+        cloud.broken.add(self.meta_path)
+        store.update_meta({"a": {"name": "renamed"}}, "Edit")
+        cloud.broken.clear()
+        self.files[self.meta_path] = json.dumps([card("a", 1), card("b", 2), card("d", 6)]).encode()
+        store.hydrate(refresh=True)
+        listed = {m["run_id"]: m.get("name") for m in json.loads(self.files[self.meta_path])}
+        self.assertEqual(listed, {"a": "renamed", "b": None, "d": None})
+
     def test_a_run_that_did_not_download_is_fetched_next_time(self):
         cloud = Cloud(self.files, broken=["data/ian/runs/b.parquet"])
         store = self.store(cloud)

@@ -7,6 +7,7 @@ What changed in the app, newest first, in plain English. Add a line here with ev
 - If GitHub could only be read partly when the app started, adding a run could erase the missing runs from your list for good. The app now warns you, keeps every run in the list, uploads nothing over GitHub's copy, and fetches the missing runs next time. The same protection covers calibration and settings.
 - Adding a run on your laptop no longer removes a run you added on the hosted app at the same time. Both stay.
 - A run that could not be copied to GitHub is now sent the next time the app starts, or when you press "Re-pull from GitHub". Before, uploading it again was skipped as a duplicate, and "Re-pull" deleted it.
+- A change to a run (such as its name) made while GitHub could not be reached is now sent later. Before, the next save undid it.
 - A Hevy file that is cut off at the end is now refused. Before, half a row could replace a good set with a wrong weight.
 - Watch files that write some times with fractions of a second no longer lose half their readings.
 - **Log**: after saving in Pain, Rehab or Experiments, the page is meant to stay on that tab instead of jumping to Morning.

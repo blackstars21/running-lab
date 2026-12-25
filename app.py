@@ -373,7 +373,7 @@ class ProfileStore:
         self.settings_path = self.dir / "user_settings.json"
         self.cal_path = self.dir / "calibration.json"
         self.mark_path = self.dir / ".pulled"  # GitHub's copy was read completely
-        self.unsent_path = self.dir / "unsent.base.json"  # ids of runs added here that GitHub doesn't have yet
+        self.unsent_path = self.dir / "unsent.base.json"  # ids of runs added or edited here that GitHub doesn't have yet
         self.runs_dir.mkdir(parents=True, exist_ok=True)
 
     # ---------- paths ----------
@@ -427,7 +427,9 @@ class ProfileStore:
                             waiting = [m for m in self._index() if m["run_id"] in self._unsent()]
                         except ValueError:
                             waiting = []  # damaged here: GitHub's list repairs it
-                        raw = self._joined(theirs, waiting) if waiting else raw
+                        if waiting:  # what was added or edited here, and not sent yet, is newer
+                            ids = {m["run_id"] for m in waiting}
+                            raw = self._joined([m for m in theirs if m["run_id"] not in ids], waiting)
                     p.write_bytes(raw)
                     pulled += 1
             for fname in self.gh.list_dir(self.repo_path(self.runs_dir)):
@@ -586,6 +588,7 @@ class ProfileStore:
         except ValueError:
             return False, "GitHub's list of runs is damaged, so nothing was uploaded over it"
         ours = {m["run_id"]: m for m in self._index()}
+        changed = set(changed) | self._unsent()  # also edits that could not be sent before
         there = {m["run_id"] for m in theirs}
         theirs = [ours.get(m["run_id"], m) if m["run_id"] in changed else m for m in theirs
                   if changes.get(self.repo_path(self.run_path(m["run_id"])), b"") is not None]
@@ -638,6 +641,7 @@ class ProfileStore:
         for m in meta:
             if m["run_id"] in updates:
                 m.update(updates[m["run_id"]])
+        self._write_json(self.unsent_path, sorted(self._unsent() | set(updates)))
         self._write_json(self.meta_path, meta)
         ok, msg = self._commit_index({}, message, set(updates))
         return msg
