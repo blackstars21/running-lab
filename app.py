@@ -1467,6 +1467,7 @@ def fit_hr_speed_model(
 
     model = {
         "order": 1,
+        "baseline_sd": (tau if R >= 3 else 4.0) * math.sqrt(np.sum(W_r ** 2)) / float(np.sum(W_r)),  # old runs count for less; 1 or 2 can't show the swing
         "coeffs": np.array([slope, a_pool]),
         "constrained": constrained or prior_share > 0.6,
         "prior_share": float(prior_share),
@@ -1584,6 +1585,11 @@ def fit_calibration_model(cal_points: list[dict], target_env: str = "Outdoor",
     resid = y - y_hat
     ss_res = float(np.sum(resid ** 2))
     ss_tot = float(np.sum((y - y.mean()) ** 2))
+    # Stages from one day share that day's good or bad legs, so the days count here, not the stages.
+    tested = (is_out == 1) == (target_env == "Outdoor")
+    env_tested = bool(tested.any())
+    days = df.loc[tested, "date"].nunique() if env_tested and "date" in df.columns else 1
+    baseline_sd = math.sqrt(4.0 ** 2 / max(days, 1) + (0.0 if env_tested else 5.0 ** 2))  # 5: the heat offset is a guess
     s_err = max(math.sqrt(ss_res / dof), 4.0) if n > 2 else 5.0  # one test day understates day-to-day swing
     return {
         "order": 1,
@@ -1592,6 +1598,8 @@ def fit_calibration_model(cal_points: list[dict], target_env: str = "Outdoor",
         "b0_outdoor": b0_out,
         "heat_offset_bpm": heat,
         "heat_empirical": heat_empirical,
+        "baseline_sd": baseline_sd,
+        "env_tested": env_tested,
         "target_env": target_env,
         "constrained": constrained,
         "prior_share": 1.0 if constrained else 0.0,
@@ -1689,12 +1697,12 @@ def predict_hr_from_speed(model: dict, v_kmh):
     else:
         hr = np.polyval(model["coeffs"], v)
     lev = 1.0 / max(model["n"], 1) + (v - model["x_mean"]) ** 2 / max(model["sxx"], 1e-6)
-    half = model["t_crit"] * model["s_err"] * np.sqrt(1.0 + lev)
+    half = model["t_crit"] * np.sqrt(model["s_err"] ** 2 * (1.0 + lev) + model.get("baseline_sd", 0.0) ** 2)
     return hr, hr - half, hr + half
 
 
 def predict_speed_from_hr(model: dict, target_hr: float) -> tuple[float | None, float | None, float | None]:
-    s = model["s_err"]
+    s = math.hypot(model["s_err"], model.get("baseline_sd", 0.0))
     if model["order"] == 3 and model.get("iso_v") is not None:
         hr_arr, v_arr = model["iso_hr"], model["iso_v"]
         if target_hr < hr_arr[0] or target_hr > hr_arr[-1]:
@@ -1710,7 +1718,7 @@ def predict_speed_from_hr(model: dict, target_hr: float) -> tuple[float | None, 
             return None, None, None
         mid = (target_hr - icpt) / slope
         lev = 1.0 / max(model["n"], 1) + (mid - model["x_mean"]) ** 2 / max(model["sxx"], 1e-6)
-        half = model["t_crit"] * s * math.sqrt(1.0 + lev) / abs(slope)  # wider away from the data
+        half = model["t_crit"] * math.sqrt(s ** 2 + model["s_err"] ** 2 * lev) / abs(slope)  # wider away from the data
         return float(mid), float(mid - half), float(mid + half)
     a, b, cc = c[0], c[1], c[2] - target_hr
     roots = np.roots([a, b, cc])
@@ -1737,6 +1745,10 @@ def assess_model_confidence(model: dict) -> tuple[str, str, str, str]:
     s = model["s_err"]
     span = model["v_max"] - model["v_min"]
     if model.get("is_calibration"):
+        if not model.get("env_tested", True):
+            where = model["target_env"].lower()
+            return ("conf-low", "●", f"No {where} test yet",
+                    f"Moved from your other tests with a guessed heat offset, so it can be well off. Add 2–3 {where} stages in Calibrate.")
         if model["n"] >= 4 and model.get("heat_empirical") and not model.get("constrained") and s <= 5.0:
             return ("conf-high", "●", "High confidence (calibrated)",
                     "Built from settled step-test stages in both air-con and outdoor heat.")
@@ -1751,6 +1763,10 @@ def assess_model_confidence(model: dict) -> tuple[str, str, str, str]:
         return ("conf-low", "●", "Physics-assisted estimate",
                 f"Your runs barely change pace, so the slope leans on a typical {PRIOR_SLOPE:.0f} bpm per km/h. "
                 "One run with clear pace steps (a progression run or a step test) will personalise it.")
+    runs = model.get("n_runs", 3)
+    if runs < 3:
+        return ("conf-low", "●", "Early estimate",
+                f"Built from only {runs} run{'s' if runs > 1 else ''}, so your day-to-day swing is still a guess. It firms up from 3 runs.")
     if s <= 6.0 and model["n"] >= 60 and model.get("n_runs", 1) >= 3:
         return ("conf-high", "●", "High confidence",
                 f"Consistent response across {model.get('n_runs', 1)} runs (typical day-to-day swing ±{s:.0f} bpm).")

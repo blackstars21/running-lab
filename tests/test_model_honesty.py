@@ -66,6 +66,32 @@ class ModelHonestyTest(unittest.TestCase):
         self.assertGreater(hi_f - lo_f, hi_n - lo_n)
         self.assertAlmostEqual(mid_n, 10.0)
 
+    def _coverage(self, stages, target, heat=10.0):
+        """How often a new day's heart rate at 11 km/h lands in the "about 2 days in 3" range."""
+        rng, hits = np.random.default_rng(3), 0
+        for _ in range(400):
+            off = {env: rng.normal(0, 4) for env in stages}
+            points = [{"date": "2026-11-01", "env": env, "speed_kmh": v,
+                       "hr": 50 + 10 * v + (heat if env == "Outdoor" else 0) + off[env] + rng.normal(0, 1.5)}
+                      for env, speeds in stages.items() for v in speeds]
+            model = self.app["fit_calibration_model"](points, target)
+            _, low, high = self.app["predict_hr_from_speed"](model, 11.0)
+            hits += low <= 160 + (heat if target == "Outdoor" else 0) + rng.normal(0, 4) <= high
+        return hits / 400, self.app["assess_model_confidence"](model)[2]
+
+    def test_calibration_range_holds_about_two_days_in_three(self):
+        share, _ = self._coverage({"Indoor": (9.5, 10.5, 11.5, 12.5)}, "Indoor")
+        self.assertGreater(share, 0.62)
+        self.assertLess(share, 0.80)
+
+    def test_untested_outdoor_heat_is_not_called_a_good_calibration(self):
+        _, label = self._coverage({"Indoor": (9.5, 10.5, 11.5, 12.5)}, "Outdoor")
+        self.assertEqual(label, "No outdoor test yet")
+
+    def test_one_run_is_an_early_estimate(self):
+        model = {"s_err": 3.4, "v_min": 8.0, "v_max": 12.0, "n": 120, "n_runs": 1}
+        self.assertEqual(self.app["assess_model_confidence"](model)[2], "Early estimate")
+
 
 if __name__ == "__main__":
     unittest.main()

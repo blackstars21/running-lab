@@ -19,6 +19,8 @@ What changed in the app, newest first, in plain English. Add a line here with ev
 
 **Changed (more honest numbers)**
 - "Pain and distance" needs 8 weeks instead of 6, and only claims a link when chance is an unlikely explanation.
+- **Plan**: the "about 2 days in 3" range was too narrow with few runs or one test day. In made-up tests it held only 57% of the time. It is now wider and holds about 2 in 3.
+- **Plan**: with 1 or 2 runs the label is "Early estimate". If you never did a calibration test outdoors, the outdoor label is "No outdoor test yet", not "Good calibration".
 - The fitness trend shows its likely range, not just one number.
 - "Heart rate from pace" now warns when the pace is beyond your data, as "Pace from heart rate" already did.
 - Directions that named places that no longer exist now point to More.
