@@ -1968,15 +1968,17 @@ def build_ai_analysis_bundle(
         csv_rows.append(",".join(row))
 
     recent = []
-    for m in reversed(runs_meta):
-        if m["run_id"] == run_meta["run_id"]:
+    whole = None  # the full run, when this workout is one part of it
+    for m in reversed(group_mixed_runs(runs_meta)):
+        if run_meta["run_id"] in [p["run_id"] for p in m.get("parts", [m])]:
+            whole = m if m.get("parts") else None
             continue
         km = m["distance_m"] / 1000
         wx = m.get("weather") or {}
         wx_s = f" | {wx['temp_c']}°C, dew {wx['dew_c']}°C" if wx.get("dew_c") is not None else ""
         recent.append(f"  - {m['run_date']} | {km:.2f} km in {sec_to_hms_str(m['duration_sec'])} "
                       f"(avg {sec_to_pace_str(m['duration_sec'] / km) if km > 0.2 else '--:--'}/km) | "
-                      f"Avg/Max HR {m.get('avg_hr') or '—'}/{m.get('max_hr') or '—'}{wx_s}")
+                      f"Avg/Max HR {round(m['avg_hr'], 1) if _has_hr(m) else '—'}/{m.get('max_hr') or '—'}{wx_s}")
         if len(recent) >= 6:
             break
 
@@ -2016,6 +2018,10 @@ def build_ai_analysis_bundle(
         "",
         "## 3. This workout",
         f"- **File:** {run_meta['file_name']} | **Date:** {run_meta['run_date']} | **Environment:** {run_env}",
+        *([f"- **One part of a longer run:** the whole run was {whole['distance_m'] / 1000:.2f} km in "
+           f"{sec_to_hms_str(whole['duration_sec'])} without the breaks, in this order: "
+           f"{', '.join(map(part_label, whole['parts']))}. The figures below cover only the "
+           f"{part_label(run_meta)} part."] if whole else []),
         f"- **Weather:** {wx_line}",
         f"- **Intended workout:** {workout_intent} | **RPE:** {rpe_score}/10",
         f"- **Treadmill speed override:** {f'{treadmill_override_kmh:.2f} km/h' if treadmill_override_kmh > 0 else 'No'}",
@@ -2145,7 +2151,7 @@ def env_icon(m: dict) -> str:
 def run_label(m: dict) -> str:
     wx = m.get("weather") or {}
     wx_s = f" · {wx['temp_c']:.0f}°C" if wx.get("temp_c") is not None else ""
-    env = env_icon(m)
+    env = "Indoor + outdoor" if m.get("parts") else env_icon(m)
     return f"{m['run_date']} {env} {m['distance_m'] / 1000:.2f} km · {sec_to_hms_str(m['duration_sec'])}{wx_s}"
 
 
@@ -2781,8 +2787,12 @@ def render_coach(ctx: dict) -> None:
     trend = fitness_trend_line(ctx)
     if trend:
         st.markdown(f'<div class="insight">{esc(trend)}</div>', unsafe_allow_html=True)
-    opts = {run_label(m): m for m in reversed(meta)}
+    opts = {run_label(m): m for m in reversed(group_mixed_runs(meta))}
     m = opts[st.selectbox("Workout", list(opts.keys()), key=f"ai_pick_{slug}")]
+    if m.get("parts"):
+        st.caption("Heart rate is compared one part at a time, because indoor and outdoor differ. "
+                   "The prompt also describes the whole run.")
+        m = pick_part(m, "ai_part")
     rs = store.load_run(m["run_id"])
 
     c1, c2 = st.columns(2)
@@ -3233,12 +3243,21 @@ def group_mixed_runs(runs: list[dict], max_gap_min: float = 20) -> list[dict]:
                     "distance_m": sum(p["distance_m"] for p in parts),
                     "duration_sec": sum(p["duration_sec"] for p in parts),
                     "avg_hr": sum(p["avg_hr"] * p["duration_sec"] for p in with_hr) / hr_time if hr_time else None,
+                    "max_hr": max((p["max_hr"] for p in parts if pd.notna(p.get("max_hr"))), default=None),
                     "parts": parts})
     return out
 
 
 def part_label(m: dict) -> str:
     return f"{'Treadmill' if _is_indoor(m) else 'Outdoor'} {m['distance_m'] / 1000:.1f} km"
+
+
+def pick_part(run: dict, key: str) -> dict:
+    """A picker for one part of a mixed run. Starts on the longest part."""
+    parts = run["parts"]
+    n = st.selectbox("Part", range(len(parts)), index=max(range(len(parts)), key=lambda j: parts[j]["distance_m"]),
+                     format_func=lambda j: f"{j + 1}. {part_label(parts[j])}", key=f"{key}_{run['run_id']}")
+    return parts[n]
 
 
 def _query_db(sql: str, params: tuple = ()) -> pd.DataFrame:
@@ -3772,12 +3791,9 @@ def render_run_list(ctx: dict, runs: list[dict]) -> None:
     section(f"{local_date_str(newest[i]['start_time_utc'])} · {newest[i]['distance_m'] / 1000:.1f} km")
     run = newest[i]
     if run.get("parts"):
-        parts = run["parts"]
-        st.caption(f"One run in {len(parts)} parts, {sec_to_hms_str(run['duration_sec'])} of running without the breaks. "
+        st.caption(f"One run in {len(run['parts'])} parts, {sec_to_hms_str(run['duration_sec'])} of running without the breaks. "
                    "Pick a part to see it.")
-        n = st.selectbox("Part", range(len(parts)), index=max(range(len(parts)), key=lambda j: parts[j]["distance_m"]),
-                         format_func=lambda j: f"{j + 1}. {part_label(parts[j])}", key=f"run_part_{run['run_id']}")
-        run = parts[n]
+        run = pick_part(run, "run_part")
     render_run_detail(ctx, run)
 
 

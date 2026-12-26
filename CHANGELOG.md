@@ -6,6 +6,7 @@ What changed in the app, newest first, in plain English. Add a line here with ev
 **New**
 - **Today**: a "Today's run" card at the top shows the run your race plan has for today, with its pace and heart-rate range.
 - Treadmill and outdoor pieces recorded within 20 minutes of each other now count as one run in Today's pointers, the weekly chart, the run list and the Coach prompt, so a mixed long run shows its full distance. Tap the run to see each part. Heat and pace still use every part on its own.
+- **Coach**: the workout list also shows a mixed run once, with a picker for its parts. The prompt says which part it covers and describes the whole run, instead of listing the other parts as separate runs.
 
 **Changed**
 - **Today**: the morning check button now sits right under its reminder, instead of at the bottom of the page.
