@@ -37,16 +37,20 @@ def make_entry(day: date, pain: int, where: str, km: float | None, shoes: str, g
 
 def load_runs() -> list[tuple[date, float]]:
     """(Singapore date, km) of every run in the app and in the dashboard's history. Read only."""
-    rows = []
+    rows, entered = [], []
     meta = Path("data/ian/runs_meta.json")
     if meta.exists():
-        rows += [(m["start_time_utc"], m["distance_m"], m.get("sport"))
-                 for m in json.loads(meta.read_text(encoding="utf-8"))]
+        for m in json.loads(meta.read_text(encoding="utf-8")):
+            kmh = m.get("treadmill_kmh")  # the speed entered in Coach beats the watch's distance
+            rows.append((m["start_time_utc"], kmh / 3.6 * m["duration_sec"] if kmh else m["distance_m"], m.get("sport")))
+            if kmh:
+                entered.append(datetime.fromisoformat(m["start_time_utc"]))
     history = Path("my-data.db")
     if history.exists():
         db = sqlite3.connect(history.resolve().as_uri() + "?mode=ro", uri=True)
         try:
-            rows += db.execute("SELECT start_time_utc, distance_m, sport FROM runs").fetchall()
+            rows += [r for r in db.execute("SELECT start_time_utc, distance_m, sport FROM runs")
+                     if not any(abs((datetime.fromisoformat(r[0]) - t).total_seconds()) <= 90 for t in entered)]
         except sqlite3.OperationalError:
             pass  # no runs have been imported into it yet
         finally:

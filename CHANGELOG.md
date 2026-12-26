@@ -2,6 +2,11 @@
 
 What changed in the app, newest first, in plain English. Add a line here with every change.
 
+## 26 Dec 2026 (treadmill speed)
+**Fixed**
+- **Coach**: the treadmill speed you type in is now saved with that run when you press Generate prompt. Its distance is then used in the run list, weekly totals, longest run, Today's pointers and the pain chart, not only in part of the prompt. The watch's own figure is kept, so setting the speed back to 0 undoes it.
+- **Coach**: a treadmill speed typed for one run no longer carries over to the next run you pick.
+
 ## 26 Dec 2026 (overnight review)
 **New**
 - **Today**: a "Today's run" card at the top shows the run your race plan has for today, with its pace and heart-rate range.

@@ -362,6 +362,12 @@ def _read_run_parquet(path_str: str, mtime_ns: int) -> pd.DataFrame:
     return df
 
 
+def with_treadmill_speed(m: dict) -> dict:
+    """The run with its distance taken from the treadmill speed the owner entered, if any. The stored figure stays the watch's."""
+    kmh = m.get("treadmill_kmh")
+    return {**m, "distance_m": round(kmh / 3.6 * m["duration_sec"], 1)} if kmh else m
+
+
 class ProfileStore:
     def __init__(self, profile_name: str, gh: GitHubSync | None = None) -> None:
         self.name = profile_name
@@ -518,7 +524,7 @@ class ProfileStore:
                         m.setdefault("start_lon", round(float(fix["lon"].iloc[0]), 4))
                 except Exception:
                     m["is_indoor"] = None  # unknown: shown with a neutral icon, not as outdoor
-            out.append(m)
+            out.append(with_treadmill_speed(m))
         out.sort(key=lambda m: m.get("start_time_utc", ""))
         return out
 
@@ -2645,8 +2651,9 @@ def coach_running(today: date) -> list[str]:
                 f"longest {long['distance_m'] / 1000:.1f} km in {sec_to_hms_str(long['duration_sec'])}")
         c = cadence.get(long["run_id"])
         if c:
-            line += (f" ({'its longest part: ' if long.get('parts') else ''}cadence first third {c['first_spm']:.0f}, last third {c['last_spm']:.0f} spm, "
-                     f"speed change {c['speed_change_pct']:+.0f}%)")
+            line += (f" ({'its longest part: ' if long.get('parts') else ''}cadence first third {c['first_spm']:.0f}, last third {c['last_spm']:.0f} spm"
+                     # the watch's speed is known to be wrong once a treadmill speed was entered
+                     + ("" if long.get("treadmill_kmh") else f", speed change {c['speed_change_pct']:+.0f}%") + ")")
         out.append(line)
 
     out.append("- Each run (date: distance, time, average HR):")
@@ -2787,8 +2794,9 @@ def render_coach(ctx: dict) -> None:
     trend = fitness_trend_line(ctx)
     if trend:
         st.markdown(f'<div class="insight">{esc(trend)}</div>', unsafe_allow_html=True)
-    opts = {run_label(m): m for m in reversed(group_mixed_runs(meta))}
-    m = opts[st.selectbox("Workout", list(opts.keys()), key=f"ai_pick_{slug}")]
+    # named by the first part's id, which stays the same when a treadmill speed changes the distance
+    opts = {m.get("parts", [m])[0]["run_id"]: m for m in reversed(group_mixed_runs(meta))}
+    m = opts[st.selectbox("Workout", list(opts), format_func=lambda i: run_label(opts[i]), key=f"ai_pick_{slug}")]
     if m.get("parts"):
         st.caption("Heart rate is compared one part at a time, because indoor and outdoor differ. "
                    "The prompt also describes the whole run.")
@@ -2806,19 +2814,30 @@ def render_coach(ctx: dict) -> None:
         block = st.selectbox("Telemetry detail", [60, 30, 10, 120], key=f"ai_blk_{slug}",
                              format_func=lambda s: {60: "60 s blocks (balanced)", 30: "30 s (intervals)",
                                                     10: "10 s (fine detail, short reps)", 120: "120 s (long runs)"}[s])
-    override = 0.0
+    override = saved_kmh = float(m.get("treadmill_kmh") or 0.0)
     if m.get("is_indoor") or env_choice == "Indoor":
-        override = st.number_input("Constant treadmill speed (km/h, 0 = use watch)", 0.0, 22.0, 0.0, 0.1, key=f"ai_tm_{slug}",
-                                   help="Use on steady treadmill runs when the wrist speed drifted from the belt speed.")
+        override = st.number_input("Constant treadmill speed (km/h, 0 = use watch)", 0.0, 22.0, saved_kmh, 0.1, key=f"ai_tm_{slug}_{m['run_id']}",
+                                   help="Use on steady treadmill runs when the wrist speed drifted from the belt speed. Generate prompt "
+                                        "saves it with the run, so your distances and totals use it too. Set 0 to go back to the watch.")
     notes = st.text_input("Context (sleep, soreness, shoes, incline…)", placeholder="e.g. 5 h sleep, heavy legs from gym", key=f"ai_notes_{slug}")
 
     sk = f"ai_bundle_{slug}"
     if st.button("Generate prompt", type="primary", key=f"ai_gen_{slug}", width="stretch"):
+        speed_changed = bool(m.get("is_indoor")) and float(override) != saved_kmh
+        if speed_changed:
+            sync_msg = store.update_meta({m["run_id"]: {"treadmill_kmh": float(override) or None}}, f"Treadmill speed ({ctx['profile']})")
+            meta = store.load_meta()
+            m = next(x for x in meta if x["run_id"] == m["run_id"])
         with st.spinner("Crunching telemetry…"):
             st.session_state[sk] = (*build_ai_analysis_bundle(
                 ctx["profile"], rs, m, meta, settings, ctx["zones"], ctx["cal_points"], ctx["clean_all"],
                 env_choice, intent, rpe, notes, int(block), float(override),
                 coach_context(date.fromisoformat(local_date_str(pd.Timestamp.now(tz="UTC"))))), m["run_id"])
+        if speed_changed:
+            st.session_state["flash"] = f"Treadmill speed saved. This part now counts as {m['distance_m'] / 1000:.2f} km."
+            if store.gh.enabled and sync_msg != "Synced to GitHub":
+                st.session_state["flash_warn_sync"] = f"The treadmill speed was not copied to GitHub ({sync_msg}), so it could be lost if the app restarts."
+            st.rerun()  # the other tabs were already drawn with the old distance
     if sk not in st.session_state:
         return
     text, s, chart_df, rid = st.session_state[sk]
@@ -3210,6 +3229,10 @@ def render_lifts(sets: pd.DataFrame | None) -> None:
 def combine_runs(history: list[dict], saved: list[dict]) -> list[dict]:
     """Full history plus any run saved in the app that the history lacks. Oldest first."""
     out = list(history)
+    for m in saved:
+        if m.get("treadmill_kmh"):  # the history has the watch's distance for this run
+            out = [{**h, "distance_m": m["distance_m"], "treadmill_kmh": m["treadmill_kmh"]}
+                   if find_duplicate(m, [h]) else h for h in out]
     out += [m for m in saved if not find_duplicate(m, history)]
     return sorted(out, key=lambda m: pd.Timestamp(m["start_time_utc"]))
 
@@ -3711,6 +3734,11 @@ def render_run_detail(ctx: dict, m: dict) -> None:
     if g.empty:
         st.warning("This run has no readings stored.")
         return
+    if m.get("treadmill_kmh"):
+        st.caption(f"Uses the {m['treadmill_kmh']:g} km/h treadmill speed you entered in Coach, not the watch's speed.")
+        g["speed_kmh"] = float(m["treadmill_kmh"])
+        g["speed_ms"] = g["speed_kmh"] / 3.6
+        g["distance_m"] = g["speed_ms"] * g["elapsed_sec"]
 
     drift, fade = heart_rate_drift(g), cadence_fade(g)
     d, e = st.columns(2)
