@@ -34,5 +34,11 @@
     "soreness": 1,
     "hours_slept": 6.25,
     "tiredness": 2
+  },
+  {
+    "date": "2026-12-26",
+    "soreness": 1,
+    "hours_slept": 9.75,
+    "tiredness": 8
   }
 ]
