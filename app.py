@@ -2613,7 +2613,7 @@ def coach_experiments(today: date) -> list[str]:
 def coach_running(today: date) -> list[str]:
     """The last 8 weeks, including weeks with nothing recorded."""
     history, saved = dashboard_runs()
-    runs = [m for m in combine_runs(history, saved) if m.get("sport") != "walking"]
+    runs = [m for m in group_mixed_runs(combine_runs(history, saved)) if m.get("sport") != "walking"]
     if not runs:
         return []
     when = lambda m: date.fromisoformat(local_date_str(m["start_time_utc"]))  # noqa: E731
@@ -2639,7 +2639,7 @@ def coach_running(today: date) -> list[str]:
                 f"longest {long['distance_m'] / 1000:.1f} km in {sec_to_hms_str(long['duration_sec'])}")
         c = cadence.get(long["run_id"])
         if c:
-            line += (f" (cadence first third {c['first_spm']:.0f}, last third {c['last_spm']:.0f} spm, "
+            line += (f" ({'its longest part: ' if long.get('parts') else ''}cadence first third {c['first_spm']:.0f}, last third {c['last_spm']:.0f} spm, "
                      f"speed change {c['speed_change_pct']:+.0f}%)")
         out.append(line)
 
@@ -2647,7 +2647,8 @@ def coach_running(today: date) -> list[str]:
     for m in sorted((m for ms in by_week.values() for m in ms), key=lambda m: pd.Timestamp(m["start_time_utc"])):
         hr = m.get("avg_hr")
         out.append(f"  - {when(m).isoformat()}: {m['distance_m'] / 1000:.1f} km, {sec_to_hms_str(m['duration_sec'])}"
-                   + (f", {hr:.0f} bpm" if hr is not None and hr == hr and hr > 0 else ""))
+                   + (f", {hr:.0f} bpm" if hr is not None and hr == hr and hr > 0 else "")
+                   + (f" (one run in parts: {', '.join(map(part_label, m['parts']))})" if m.get("parts") else ""))
     unread = [line for line in unread_strava_runs(history)
               if pd.to_datetime(line.split(" · ")[0], errors="coerce") >= pd.Timestamp(weeks[0])]
     if unread:
@@ -2733,7 +2734,7 @@ def coach_plan(today: date) -> list[str]:
 def coach_pointers(today: date) -> list[str]:
     """What the dashboard's own 'What to do next' rules say now, with the evidence they used."""
     history, saved = dashboard_runs()
-    runs = combine_runs(history, saved)
+    runs = group_mixed_runs(combine_runs(history, saved))
     day = pd.Timestamp(today)
     out = next_steps(runs, load_dashboard_sets(), unread_strava_runs(history), day)
     out += plan_pointers(runs, day)
@@ -3201,6 +3202,43 @@ def combine_runs(history: list[dict], saved: list[dict]) -> list[dict]:
     out = list(history)
     out += [m for m in saved if not find_duplicate(m, history)]
     return sorted(out, key=lambda m: pd.Timestamp(m["start_time_utc"]))
+
+
+def group_mixed_runs(runs: list[dict], max_gap_min: float = 20) -> list[dict]:
+    """Runs with treadmill and outdoor pieces recorded back to back, counted as one run. Oldest first.
+
+    For totals, longest runs and lists only. The stored pieces stay separate, so the heat and pace
+    calculations never see a joined run. Time is the sum of the pieces, without the breaks between them.
+    """
+    groups: list[list[dict]] = []
+    for m in sorted(runs, key=lambda m: pd.Timestamp(m["start_time_utc"])):
+        if groups:
+            last = groups[-1][-1]
+            gap = (pd.Timestamp(m["start_time_utc"]) - pd.Timestamp(last["start_time_utc"])).total_seconds() - last["duration_sec"]
+            # a real overlap is two recordings of the same running, which must not be added up
+            if ("walking" not in (m.get("sport"), last.get("sport")) and _is_indoor(m) != _is_indoor(last)
+                    and -5 <= gap <= max_gap_min * 60):
+                groups[-1].append(m)
+                continue
+        groups.append([m])
+    out = []
+    for parts in groups:
+        if len(parts) == 1:
+            out.append(parts[0])
+            continue
+        with_hr = [p for p in parts if _has_hr(p)]
+        hr_time = sum(p["duration_sec"] for p in with_hr)
+        out.append({**max(parts, key=lambda p: p["distance_m"]),  # its id, place and weather are the longest piece's
+                    "start_time_utc": parts[0]["start_time_utc"],
+                    "distance_m": sum(p["distance_m"] for p in parts),
+                    "duration_sec": sum(p["duration_sec"] for p in parts),
+                    "avg_hr": sum(p["avg_hr"] * p["duration_sec"] for p in with_hr) / hr_time if hr_time else None,
+                    "parts": parts})
+    return out
+
+
+def part_label(m: dict) -> str:
+    return f"{'Treadmill' if _is_indoor(m) else 'Outdoor'} {m['distance_m'] / 1000:.1f} km"
 
 
 def _query_db(sql: str, params: tuple = ()) -> pd.DataFrame:
@@ -3732,11 +3770,19 @@ def render_run_list(ctx: dict, runs: list[dict]) -> None:
     i = picked[0] if picked and picked[0] < len(newest) else 0
     st.caption("Tap a row to see that run. The newest is shown until you do.")
     section(f"{local_date_str(newest[i]['start_time_utc'])} · {newest[i]['distance_m'] / 1000:.1f} km")
-    render_run_detail(ctx, newest[i])
+    run = newest[i]
+    if run.get("parts"):
+        parts = run["parts"]
+        st.caption(f"One run in {len(parts)} parts, {sec_to_hms_str(run['duration_sec'])} of running without the breaks. "
+                   "Pick a part to see it.")
+        n = st.selectbox("Part", range(len(parts)), index=max(range(len(parts)), key=lambda j: parts[j]["distance_m"]),
+                         format_func=lambda j: f"{j + 1}. {part_label(parts[j])}", key=f"run_part_{run['run_id']}")
+        run = parts[n]
+    render_run_detail(ctx, run)
 
 
 def render_training(ctx: dict, history: list[dict], saved: list[dict], sets: pd.DataFrame | None) -> None:
-    runs = combine_runs(history, saved)
+    runs = group_mixed_runs(combine_runs(history, saved))
     section("Calendar")
     render_calendar(runs, sets)
     section("Lifts")
@@ -4264,7 +4310,7 @@ def render_today(ctx: dict, history: list[dict], saved: list[dict], sets: pd.Dat
         icon, text, done = morning_line(today, morning_entries)
     except (OSError, ValueError):
         text, done = "Your morning log can't be read right now, so this can't show whether today is done.", False
-    runs = combine_runs(history, saved)
+    runs = group_mixed_runs(combine_runs(history, saved))
     card = todays_run_html(today, runs)
     if card:
         section("Today's run")
