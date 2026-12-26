@@ -16,5 +16,14 @@
     "start_km": 1.2,
     "shoes": "Vomero 18s",
     "gone_next_morning": false
+  },
+  {
+    "id": "183e710ec74041fca6f5733da846d30e",
+    "date": "2026-12-26",
+    "pain": 2,
+    "where": "Both soleus",
+    "start_km": null,
+    "shoes": "Boston 13s",
+    "gone_next_morning": null
   }
 ]
