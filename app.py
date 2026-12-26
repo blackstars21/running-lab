@@ -1358,8 +1358,11 @@ def process_run(grp: pd.DataFrame, settings: dict) -> pd.DataFrame:
 
 
 @st.cache_data(max_entries=4000, show_spinner=False)
-def _process_run_cached(path_str: str, mtime_ns: int, settings_key: tuple) -> pd.DataFrame:
-    return process_run(_read_run_parquet(path_str, mtime_ns), dict(settings_key))
+def _process_run_cached(path_str: str, mtime_ns: int, settings_key: tuple, treadmill_kmh: float | None = None) -> pd.DataFrame:
+    g = _read_run_parquet(path_str, mtime_ns)
+    if treadmill_kmh:  # standing or walking readings keep the watch's speed, so they are still left out
+        g = g.assign(speed_ms=g["speed_ms"].where(g["speed_ms"] < 1000.0 / 600.0, treadmill_kmh / 3.6))
+    return process_run(g, dict(settings_key))
 
 
 def build_clean_dataset(store: ProfileStore, meta: list[dict], settings: dict) -> pd.DataFrame:
@@ -1368,7 +1371,7 @@ def build_clean_dataset(store: ProfileStore, meta: list[dict], settings: dict) -
     for m in meta:
         p = store.run_path(m["run_id"])
         if p.exists():
-            part = _process_run_cached(str(p), p.stat().st_mtime_ns, key)
+            part = _process_run_cached(str(p), p.stat().st_mtime_ns, key, m.get("treadmill_kmh"))
             if not part.empty:
                 parts.append(part)
     return pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()

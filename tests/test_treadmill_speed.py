@@ -70,6 +70,19 @@ class TreadmillSpeedTest(unittest.TestCase):
         app = load_app_functions()
         self.assertEqual([m["distance_m"] for m in app["ProfileStore"]("Ian").load_meta()], [1000, 7000, 5000])
 
+    def test_the_model_learns_from_the_typed_speed(self):
+        app = load_app_functions()
+        store = app["ProfileStore"]("Ian")
+        points = store.load_run("belt")
+        points.loc[600:900, "speed_ms"] = 0.0  # the belt stopped for 5 minutes
+        points.to_parquet(store.run_path("belt"))
+        store.update_meta({"belt": {"treadmill_kmh": 9.0}}, "test")
+        clean = app["build_clean_dataset"](store, store.load_meta(), store.load_settings())
+        belt, later = clean[clean["run_id"] == "belt"], clean[clean["run_id"] == "later"]
+        self.assertEqual(set(belt["speed_kmh"].round(6)), {9.0})
+        self.assertFalse(belt["elapsed_sec"].between(615, 885).any())
+        self.assertEqual(set(later["speed_kmh"].round(6)), {10.0})  # nothing typed: the watch's speed
+
     def test_it_beats_the_same_run_in_the_strava_history(self):
         app = load_app_functions()
         saved = app["with_treadmill_speed"]({**self.runs[1], "treadmill_kmh": 9.0})
