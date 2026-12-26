@@ -2,6 +2,13 @@
 
 What changed in the app, newest first, in plain English. Add a line here with every change.
 
+## 27 Dec 2026 (overnight: shorter Coach answers)
+**Changed**
+- **Coach**: the prompt now asks for one next run first (what, which day, how long, pace or heart rate, when to stop), then up to 3 short reasons, in 120 words at most. Ask "tell me more" in the chat if you want detail.
+- **Coach**: the prompt now contains your next 3 planned runs with their pace and heart rate, which planned runs have no run recorded, and a pain limit worked out from your Pain log: rest, easy only, or fine. 6/10 or more, or 4/10 or more that lasts to the next morning, means rest and see your physio or a doctor.
+- **Coach**: the prompt is less than half its old length for a normal week. Left out: the minute-by-minute table for steady runs, every old morning check and rehab entry, each lifting set, estimated 1RMs, heart-rate formulas, and the questions about calibration and experiments. For the readings in detail, use Detail under More options.
+- **Coach**: the goal is filled in from your race plan. "How hard it felt" starts empty instead of at 6, so the prompt never claims a number you didn't give. Environment and Detail moved under More options. Goal, effort and notes no longer carry over to another run.
+
 ## 26 Dec 2026 (treadmill speed)
 **Changed**
 - The heart-rate and pace model now learns from the treadmill speed you typed in Coach for a run, not the watch's speed. This can move your indoor pace predictions. Setting the speed back to 0 undoes it.

@@ -1895,12 +1895,37 @@ def telemetry_block_index(elapsed_sec: pd.Series, block_sec: int) -> pd.Series:
     return (elapsed_sec // max(int(block_sec), 5)).astype(int)
 
 
+COACH_HOW_TO_ANSWER = """## How to answer
+Use only the facts above. Reply in this shape, at most 120 words in total, in plain everyday words:
+
+**Next run:** what, which day and date, how long, and the pace or heart rate to hold.
+**Stop or skip if:** one sentence with a clear limit, such as pain above 3/10 or a changed stride.
+**Why:** 1 to 3 bullets, one short sentence each, each using one of my numbers.
+**Watch out:** one sentence, only if something not recorded could change this advice, or a bigger risk is coming, such as a close race much longer than my longest run. Say what to do about it. Otherwise leave this line out.
+
+End there. I will ask if I want more detail or a review of the run.
+
+How to choose the next run:
+- Pick one session, no options. Start from the first planned run above and follow my pain limit. You may make it easier or shorter, never longer, faster or harder.
+- Pain limit REST: the first line is "**Next run:** none for now, rest from running", then to see my physio or a doctor, what has to be true before I run again, and to ask them about my rehab and leg lifting too. Give no workout.
+- Pain limit EASY ONLY: no fast running, and nothing longer than planned.
+- Sore, tired or short of sleep: easy running instead of a threshold run, and shorter than planned.
+- 7 or more days without a run: one easy run of 40 minutes at most, or less if the plan says less. After an illness, add chest pain, dizziness or unusual breathlessness to the stop line, and to see a doctor if they happen.
+- Missed runs are gone. Do not add them to later days.
+- If my notes mention a sudden pop, swelling, limping, pain when walking, chest pain or fainting, treat it as REST and tell me to get medical help soon.
+- If the run I picked has no heart rate, also say how the run should feel, such as being able to talk in full sentences.
+- "Not recorded" means unknown. Say so instead of guessing. Do not name an injury or change my physio's exercises."""
+INTERVAL_GOALS = ("Threshold intervals (e.g. 5×1 km)", "2.4 km time trial / race", "Calibration step test")
+
+
 def build_ai_analysis_bundle(
-    profile_name: str, run_slice: pd.DataFrame, run_meta: dict, runs_meta: list[dict], settings: dict,
+    run_slice: pd.DataFrame, run_meta: dict, runs_meta: list[dict], settings: dict,
     zones: list[dict], cal_points: list[dict], clean_all: pd.DataFrame, env_choice: str,
-    workout_intent: str, rpe_score: int, user_notes: str, block_sec: int = 60,
+    workout_intent: str, rpe_score: int | None, user_notes: str, block_sec: int = 0,
     treadmill_override_kmh: float = 0.0, context_lines: list[str] | None = None,
 ) -> tuple[str, dict, pd.DataFrame]:
+    """The prompt, a few figures for the page, and the chart. `block_sec` 0 picks the detail from the goal."""
+    auto_detail, block_sec = block_sec == 0, block_sec or 60
     g = run_slice.sort_values("elapsed_sec").reset_index(drop=True).copy()
     g["speed_kmh"] = g["speed_ms"] * 3.6
     if treadmill_override_kmh > 0:
@@ -1924,8 +1949,6 @@ def build_ai_analysis_bundle(
     hr_s = g["hr"].dropna()
     avg_hr = float(hr_s.mean()) if not hr_s.empty else np.nan
     max_hr = float(hr_s.max()) if not hr_s.empty else np.nan
-    avg_cad = float(g["cadence_spm"].mean()) if g["cadence_spm"].notna().any() else np.nan
-    avg_w = float(g["watts"].mean()) if g["watts"].notna().any() else np.nan
     elev = elevation_gain_m(g["altitude_m"]) if g["altitude_m"].notna().any() else 0.0
 
     settled = g[(g["elapsed_sec"] >= 90) & (g["speed_kmh"] >= 6.0) & g["hr_lagged"].notna()]
@@ -1954,123 +1977,66 @@ def build_ai_analysis_bundle(
     splits = compute_splits(g, expected, treadmill_override_kmh)
 
     g["blk"] = telemetry_block_index(g["elapsed_sec"], block_sec)
-    has_cad, has_alt, has_pwr = g["cadence_spm"].notna().any(), g["altitude_m"].notna().any(), g["watts"].notna().any()
-    header = ["time_min", "dist_km", "pace_minkm", "speed_kmh", "hr_bpm", "exp_hr", "hr_delta"]
-    header += (["cadence_spm"] if has_cad else []) + (["alt_m"] if has_alt else []) + (["watts"] if has_pwr else [])
-    csv_rows, chart_rows = [",".join(header)], []
+    block_lines, chart_rows = [], []
     for _, b in g.groupby("blk"):
         t = float(b["elapsed_sec"].iloc[-1]) / 60
-        d_km = float(b["distance_m"].dropna().iloc[-1]) / 1000 if b["distance_m"].notna().any() else 0.0
         v = float(b["speed_kmh"].median()) if b["speed_kmh"].notna().any() else 0.0
         hr_m = float(b["hr"].mean()) if b["hr"].notna().any() else np.nan
         exp_m = expected(v) if v > 2 else np.nan
-        dl = hr_m - exp_m if np.isfinite(hr_m) and np.isfinite(exp_m) else np.nan
         p = kmh_to_pace_str(v) if v > 2 else "0:00"
         chart_rows.append({"time_min": t, "actual_hr": hr_m, "expected_hr": exp_m, "speed_kmh": v, "pace_str": p})
-        row = [f"{t:.2f}" if block_sec < 60 else f"{t:.1f}", f"{d_km:.2f}", p, f"{v:.2f}", fmt_num(hr_m, ".1f", ""), fmt_num(exp_m, ".1f", ""), fmt_num(dl, "+.1f", "")]
-        if has_cad:
-            row.append(fmt_num(b["cadence_spm"].median(), ".0f", ""))
-        if has_alt:
-            row.append(fmt_num(b["altitude_m"].mean(), ".1f", ""))
-        if has_pwr:
-            row.append(fmt_num(b["watts"].mean(), ".0f", ""))
-        csv_rows.append(",".join(row))
+        block_lines.append(f"{t:.2f}" if block_sec < 60 else f"{t:.0f}")
+        block_lines[-1] += f",{p},{fmt_num(hr_m, '.0f', '')}"
 
-    recent = []
-    whole = None  # the full run, when this workout is one part of it
-    for m in reversed(group_mixed_runs(runs_meta)):
-        if run_meta["run_id"] in [p["run_id"] for p in m.get("parts", [m])]:
-            whole = m if m.get("parts") else None
-            continue
-        km = m["distance_m"] / 1000
-        wx = m.get("weather") or {}
-        wx_s = f" | {wx['temp_c']}°C, dew {wx['dew_c']}°C" if wx.get("dew_c") is not None else ""
-        recent.append(f"  - {m['run_date']} | {km:.2f} km in {sec_to_hms_str(m['duration_sec'])} "
-                      f"(avg {sec_to_pace_str(m['duration_sec'] / km) if km > 0.2 else '--:--'}/km) | "
-                      f"Avg/Max HR {round(m['avg_hr'], 1) if _has_hr(m) else '—'}/{m.get('max_hr') or '—'}{wx_s}")
-        if len(recent) >= 6:
-            break
+    # the full run, when this workout is one part of it
+    whole = next((m for m in group_mixed_runs(runs_meta)
+                  if run_meta["run_id"] in [p["run_id"] for p in m.get("parts", [])]), None)
 
     wx = run_meta.get("weather") or {}
     wx_line = (f"{wx['temp_c']}°C, RH {wx['rh_pct']:.0f}%, dew point {wx['dew_c']}°C ({dew_point_label(wx['dew_c'])})"
                if wx.get("dew_c") is not None else "Not available")
-    k_pace = 60.0 * slope
-    zone_lines = [f"  - {z['code']} ({z['name']}): {z['lo_bpm']}–{z['hi_bpm']} bpm" for z in zones]
-    anchor_lines = [
-        f"  - {pt.get('date', '—')} | {pt.get('env', '—')} | {float(pt.get('speed_kmh', 0)):.2f} km/h "
-        f"({pt.get('pace', '--:--')}/km) → {float(pt.get('hr', 0)):.1f} bpm" + (f" [{pt['note']}]" if pt.get("note") else "")
-        for pt in cal_points
-    ]
+    if bm["heat_src"] == "Default prior":
+        usual = "not known yet, so do not judge this run's heart rate against its pace"
+    else:
+        usual = (", ".join(f"{slope * v + bm['b0_in']:.0f} bpm at {v:g} km/h ({kmh_to_pace_str(v)} /km)" for v in (8.5, 9.5, 10.5))
+                 + f". Outdoors in the heat add about {bm['heat']:.0f} bpm"
+                 + ("" if bm["heat_src"] == "Measured" else " (a guess, not measured)"))
 
     P = [
-        "# Running Workout Audit & Training Optimisation Request",
+        "Be my running coach. Below are my records. Tell me my one next run, in the short form described at the end.",
         "",
-        "Act as an expert exercise physiologist and data-driven running coach. Analyse my workout against my "
-        "HR–pace equations, which separate air-con treadmill baselines from Singapore outdoor heat. "
-        "Be direct, quantitative and specific. If the data is ambiguous, say so rather than guessing.",
-        "",
-        "## 1. Athlete physiology & HR zones",
-        f"- **Athlete:** {profile_name}",
-        f"- **HR max:** {settings['hr_max']} bpm | **Resting HR:** {settings['hr_rest']} bpm | **HRR:** {settings['hr_max'] - settings['hr_rest']} bpm",
-        "- **Karvonen zones:**", *zone_lines,
-        "",
-        "## 2. HR vs speed/pace equations",
-        f"- **Source:** {bm['label']}",
-        f"- **Outdoor heat offset:** {bm['heat']:+.1f} bpm ({bm['heat_src']})",
-        f"- **Indoor (air-con):** `HR(v) = {slope:.2f}·v + {bm['b0_in']:.1f}` (v in km/h) ⇔ `HR(p) = {bm['b0_in']:.1f} + {k_pace:.0f}/p` (p in min/km)",
-        f"- **Outdoor (SG heat):** `HR(v) = {slope:.2f}·v + {bm['b0_out']:.1f}` ⇔ `HR(p) = {bm['b0_out']:.1f} + {k_pace:.0f}/p`",
-        f"- **Benchmark used for this run:** {run_env}",
-    ]
-    if anchor_lines:
-        P += ["- **Calibration anchor points:**", *anchor_lines]
-    P += [
-        "",
-        "## 3. This workout",
-        f"- **File:** {run_meta['file_name']} | **Date:** {run_meta['run_date']} | **Environment:** {run_env}",
-        *([f"- **One part of a longer run:** the whole run was {whole['distance_m'] / 1000:.2f} km in "
+        "## The run I picked",
+        f"- {pd.Timestamp(run_meta['run_date']):%a %d %b %Y}, {run_env.lower()}. Goal: {workout_intent}. "
+        f"How hard it felt: {f'{rpe_score}/10' if rpe_score else 'not recorded'}.",
+        *([f"- It is one part of a longer run: the whole run was {whole['distance_m'] / 1000:.2f} km in "
            f"{sec_to_hms_str(whole['duration_sec'])} without the breaks, in this order: "
            f"{', '.join(map(part_label, whole['parts']))}. The figures below cover only the "
            f"{part_label(run_meta)} part."] if whole else []),
-        f"- **Weather:** {wx_line}",
-        f"- **Intended workout:** {workout_intent} | **RPE:** {rpe_score}/10",
-        f"- **Treadmill speed override:** {f'{treadmill_override_kmh:.2f} km/h' if treadmill_override_kmh > 0 else 'No'}",
-        f"- **Athlete notes:** {user_notes.strip() or 'None'}",
-        f"- **Distance:** {dist / 1000:.2f} km | **Duration:** {sec_to_hms_str(dur)} | **Avg pace:** {kmh_to_pace_str(avg_v)}/km ({avg_v:.2f} km/h)",
-        f"- **Avg HR:** {fmt_num(avg_hr)} bpm | **Max HR:** {fmt_num(max_hr, '.0f')} bpm"
-        + (f" | **Cadence:** {avg_cad:.0f} spm" if np.isfinite(avg_cad) else "")
-        + (f" | **Power:** {avg_w:.0f} W" if np.isfinite(avg_w) else "")
-        + (f" | **Elev gain:** +{elev:.0f} m" if elev >= 3 else ""),
-        f"- **Time in zones:** {' | '.join(f'{k}: {v:.0f}%' for k, v in zone_pcts.items()) or 'N/A'}",
-        f"- **Settled comparison (after 90 s, HR shifted {lag} s for lag):**",
-        f"  - Settled speed {fmt_num(sv, '.2f')} km/h ({kmh_to_pace_str(sv)}/km) → expected {fmt_num(sexp)} bpm, actual {fmt_num(shr)} bpm "
-        f"(**Δ {fmt_num(sdelta, '+.1f')} bpm**; negative = fitter/cooler than baseline)",
-        f"  - First half vs second half Δ: {fmt_num(h1, '+.1f')} → {fmt_num(h2, '+.1f')} bpm",
-        f"  - Efficiency factor {fmt_num(ef, '.2f')} m/beat | Aerobic decoupling {fmt_num(drift, '+.1f')}%",
+        f"- My notes: {_one_line(user_notes) or 'none'}",
+        f"- {dist / 1000:.2f} km in {sec_to_hms_str(dur)}, average {kmh_to_pace_str(avg_v)} /km ({avg_v:.1f} km/h"
+        + (", treadmill speed I typed in)" if treadmill_override_kmh > 0 else ")")
+        + (f", {elev:.0f} m climb" if elev >= 3 else ""),
     ]
-    if recent:
-        P += ["- **Recent training (other runs):**", *recent]
-    if not splits.empty:
-        P += ["", "## 4. Per-km splits", "| km | Pace | km/h | HR | Exp HR | Δ | Cadence | Elev Δ |",
-              "|:--|:-:|:-:|:-:|:-:|:-:|:-:|:-:|"]
-        for _, s in splits.iterrows():
-            P.append(f"| {s['km']} | {s['pace']} | {s['speed_kmh']:.2f} | {fmt_num(s['hr'])} | {s['exp_hr']:.1f} | "
-                     f"{fmt_num(s['delta'], '+.1f')} | {fmt_num(s['cadence'], '.0f')} | {fmt_num(s['elev_d'], '+.1f')} |")
-    P += [
-        "", f"## 5. Telemetry ({block_sec}-second blocks, CSV)", "```csv", *csv_rows, "```",
-        *(context_lines or []),
-        "",
-        "## 7. What I want from you",
-        "1. **Versus my curve:** read the HR delta and how it changes across the splits. Separate the warm-up ramp, heat/cardiac drift, surges and any real fitness change.",
-        "2. **Execution:** did I hit the intended stimulus or drift into the wrong zone? Cite timestamps or km.",
-        "3. **Calibration check:** given the residuals and the weather, should my indoor/outdoor equations or heat offset be updated? By how much?",
-        "4. **Next session:** 2–3 specific numerical prescriptions (pace or HR cap, duration, hydration/heat strategy), "
-        "taking my pain, sleep, soreness and lifting into account.",
-        "5. **Rehab and recovery:** how do pain, sleep, soreness, lifting and running load line up? Say where there is "
-        "too little data to tell. Do not diagnose me or change my physio's exercises; list what I should raise with "
-        "my physio.",
-        "6. **Experiments:** does this data say anything about them, and is anything else changing at the same time "
-        "that would muddy the answer?",
-    ]
+    if hr_s.empty:
+        P.append("- Heart rate: not recorded")
+    else:
+        P.append(f"- Heart rate: average {avg_hr:.0f}, highest {max_hr:.0f} bpm. Time in zones: "
+                 + ", ".join(f"{k} {v:.0f}%" for k, v in zone_pcts.items() if v >= 1))
+        if bm["heat_src"] != "Default prior" and np.isfinite(sdelta):
+            P.append(f"- Against what the figures under My heart rate predict for this speed: {sdelta:+.0f} bpm (first half {h1:+.0f}, "
+                     f"second half {h2:+.0f}). Some rise during a long run is normal")
+    if wx.get("dew_c") is not None:
+        P.append(f"- Weather: {wx_line}")
+    show_blocks = not auto_detail or workout_intent in INTERVAL_GOALS or splits.empty
+    if not splits.empty and not (auto_detail and show_blocks):
+        P += ["- Each km (pace, average heart rate): "
+              + "; ".join(f"{s['km']}: {s['pace']}, {fmt_num(s['hr'], '.0f')}" for _, s in splits.iterrows())]
+    if show_blocks:
+        P += [f"- Every {block_sec} seconds (minutes since start, pace per km, heart rate):", *block_lines]
+    P += ["", "## My heart rate",
+          "- Zones: " + ", ".join(f"{z['code']} {z['lo_bpm']}–{z['hi_bpm']}" for z in zones) + " bpm",
+          f"- Predicted on a treadmill: {usual}",
+          *(context_lines or []), "", COACH_HOW_TO_ANSWER]
     summary = {"run_env": run_env, "settled_delta": sdelta, "drift_pct": drift, "ef": ef,
                "primary_zone": primary_zone, "has_cal": bm["has_cal"]}
     return "\n".join(P), summary, pd.DataFrame(chart_rows)
@@ -2580,216 +2546,244 @@ def _coach_log(name: str, since: str | None = None, until: str = "9999") -> list
     return sorted((e for e in entries if since <= e["date"] <= until), key=lambda e: e["date"])
 
 
-def coach_pain(since: str, until: str = "9999") -> list[str]:
+def coach_pain(today: date) -> list[str]:
+    """Pain entries of the last 3 weeks, newest first."""
     gone = {True: "gone by next morning", False: "still there next morning", None: "next morning not recorded"}
     out = []
-    for e in _coach_log("pain_log.json", since, until):
+    for e in _coach_log("pain_log.json", (today - timedelta(days=20)).isoformat(), today.isoformat())[::-1]:
         line = f"  - {e['date']}: pain {e['pain']}/10"
         if e["pain"]:
             km = f", from km {e['start_km']:g}" if e.get("start_km") is not None else ""
             line += f", {_one_line(e['where'])}{km}, {gone[e.get('gone_next_morning')]}"
-        if e.get("shoes"):
-            line += f", shoes: {_one_line(e['shoes'])}"
         out.append(line)
     return out
 
 
-def coach_morning(since: str, until: str = "9999") -> list[str]:
-    return [f"  - {e['date']}: soreness {e['soreness']}/10, slept {e['hours_slept']:g} h, "
-            f"tiredness {e['tiredness']}/10" for e in _coach_log("morning_log.json", since, until)]
+def coach_pain_limit(today: date) -> str:
+    """What the pain log allows next. Cautious on purpose: it follows the race plan's rule about pain that lasts."""
+    pain = _coach_log("pain_log.json", "", today.isoformat())
+    if not pain:
+        return "unknown, no pain is logged. The next run only counts if I start it without pain."
+    bad = lambda e: e["pain"] >= 6 or (e["pain"] >= 4 and e.get("gone_next_morning") is False)  # noqa: E731
+    warn = lambda e: e["pain"] >= 4 or (e["pain"] > 0 and e.get("gone_next_morning") is False)  # noqa: E731
+    last = pain[-1]
+    said = f"{last['pain']}/10 on {last['date']}"
+    recent = [e for e in pain if e["date"] >= (today - timedelta(days=6)).isoformat()]
+    if not recent:
+        return (f"{'EASY ONLY' if warn(last) else 'unknown'}. The last pain entry is old ({said}). "
+                "The next run only counts if I start it without pain.")
+    if bad(last):
+        return (f"REST. The newest entry is {said}" + (", still there next morning" if last.get("gone_next_morning") is False else "")
+                + ". No running until it has settled and my physio or a doctor has looked at it.")
+    if any(map(warn, recent)):
+        return "EASY ONLY. Pain reached 4/10 or lasted to the next morning in the last 7 days. My plan says do not increase, and tell my physio."
+    return f"OK for the planned run. The newest entry is {said}."
 
 
-def coach_rehab(since: str, until: str = "9999") -> list[str]:
-    entries = _coach_log("rehab_log.json", since, until)
-    done = {e["exercise"].casefold() for e in entries}
-    out = ["  Prescribed by my physio: " + ", ".join(
-        name + ("" if name.casefold() in done else " (none logged)") for name in PHYSIO_EXERCISES) + "."]
+def coach_morning(today: date) -> list[str]:
+    """Today's morning check, and the average of the last 7 days."""
+    week = _coach_log("morning_log.json", (today - timedelta(days=6)).isoformat(), today.isoformat())
+    if not week:
+        return []
+    say = lambda e: f"soreness {e['soreness']}/10, slept {e['hours_slept']:g} h, tiredness {e['tiredness']}/10"  # noqa: E731
+    out = [f"  - Today: {say(week[-1])}" if week[-1]["date"] == today.isoformat()
+           else f"  - Today: not recorded. Newest, {week[-1]['date']}: {say(week[-1])}"]
+    if len(week) >= 3:
+        mean = lambda k: float(np.mean([e[k] for e in week]))  # noqa: E731
+        out.append(f"  - Average of {len(week)} mornings in the last 7 days: soreness {mean('soreness'):.0f}/10, "
+                   f"slept {mean('hours_slept'):.1f} h, tiredness {mean('tiredness'):.0f}/10")
+    return out
+
+
+def coach_rehab(today: date) -> list[str]:
+    """Each exercise from the physio: how often in the last 2 weeks, and the newest set."""
+    every = _coach_log("rehab_log.json", "", today.isoformat())
+    if not every:
+        return []
+    entries = [e for e in every if e["date"] >= (today - timedelta(days=13)).isoformat()]
+    if not entries:
+        return [f"  - None logged in the last 2 weeks. Newest: {every[-1]['date']}."]
+    by_name: dict[str, list[dict]] = {name.casefold(): [] for name in PHYSIO_EXERCISES}
     for e in entries:
+        by_name.setdefault(_one_line(e["exercise"]).casefold(), []).append(e)
+    names = {name.casefold(): name for name in PHYSIO_EXERCISES}
+    out = []
+    for key, done in by_name.items():
+        if not done:
+            out.append(f"  - {names[key]}: none logged")
+            continue
+        e = done[-1]
         weight = f"{e['weight_kg']:g} kg" if e.get("weight_kg") is not None else "body weight"
         note = f", note: {_one_line(e['notes'])}" if e.get("notes") else ""
-        out.append(f"  - {e['date']}: {_one_line(e['exercise'])} {e['sets']}×{e['reps']} ({weight}){note}")
+        out.append(f"  - {_one_line(e['exercise'])}: on {len({d['date'] for d in done})} day(s), newest {e['date']} "
+                   f"{e['sets']}×{e['reps']} ({weight}){note}")
     return out
 
 
 def coach_experiments(today: date) -> list[str]:
-    out = []
-    for c in _coach_log("experiments.json"):
-        if not c.get("started"):
-            state = "not started"
-        else:
-            end = end_date(c)
-            state = f"{'running' if end >= today else 'finished'}, {c['started']} to {end.isoformat()}"
-        out.append(f"  - [{state}] Question: {_one_line(c['question'])} | Changing: {_one_line(c['change'])} | "
-                   f"Measured by: {_one_line(c['measure'])} | Planned length: {c['weeks']} week(s) | "
-                   f"Smallest difference that matters: {_one_line(c['smallest_difference'])}")
-    return out
+    """Only the ones running now, so the next run does not spoil them."""
+    return [f"  - {_one_line(c['question'])} Changing: {_one_line(c['change'])}. Until {end_date(c).isoformat()}."
+            for c in _coach_log("experiments.json")
+            if c.get("started") and c["started"] <= today.isoformat() and end_date(c) >= today]
+
+
+def _coach_runs() -> list[tuple[date, dict]]:
+    """Every run with its Singapore date, oldest first. Walks left out."""
+    history, saved = dashboard_runs()
+    runs = [(date.fromisoformat(local_date_str(m["start_time_utc"])), m)
+            for m in group_mixed_runs(combine_runs(history, saved)) if m.get("sport") != "walking"]
+    return sorted(runs, key=lambda r: pd.Timestamp(r[1]["start_time_utc"]))
 
 
 def coach_running(today: date) -> list[str]:
-    """The last 8 weeks, including weeks with nothing recorded."""
-    history, saved = dashboard_runs()
-    runs = [m for m in group_mixed_runs(combine_runs(history, saved)) if m.get("sport") != "walking"]
+    """Distance per week for 8 weeks, including weeks with nothing recorded, and each run of the last 2 weeks."""
+    runs = [(d, m) for d, m in _coach_runs() if d <= today]
     if not runs:
         return []
-    when = lambda m: date.fromisoformat(local_date_str(m["start_time_utc"]))  # noqa: E731
+    last = runs[-1][0]
+    out = [f"  - Last run recorded: {last.isoformat()}, {(today - last).days} day(s) ago. A later one may just not be uploaded."]
     monday = today - timedelta(days=today.weekday())
-    weeks = [monday - timedelta(weeks=i) for i in range(7, -1, -1)]
-    by_week: dict[date, list[dict]] = {w: [] for w in weeks}
-    for m in runs:
-        day = when(m)
-        week = day - timedelta(days=day.weekday())
-        if week in by_week:
-            by_week[week].append(m)
-    longest = {w: max(ms, key=lambda m: m["distance_m"]) for w, ms in by_week.items() if ms}
-    cadence = _long_run_cadence(tuple(m["run_id"] for m in longest.values()),
-                                DB_PATH.stat().st_mtime_ns if DB_PATH.exists() else 0) if longest else {}
-    out = [f"  Newest run uploaded: {max(map(when, runs)).isoformat()}. Anything later is not here yet."]
-    for week, ms in by_week.items():
-        label = f"  - Week of {week.isoformat()}{' (not over yet)' if week == monday else ''}: "
-        if not ms:
-            out.append(label + "no run recorded")
+    weeks = []
+    for i in range(7, -1, -1):
+        week = monday - timedelta(weeks=i)
+        km = [m["distance_m"] / 1000 for d, m in runs if week <= d < week + timedelta(days=7)]
+        weeks.append(f"{week:%d %b}{' (not over)' if i == 0 else ''}: "
+                     + (f"{sum(km):.1f} km, {len(km)} run(s), longest {max(km):.1f}" if km else "no run recorded"))
+    out.append("  - Week starting " + "; ".join(weeks))
+    for day, m in runs:
+        if day < today - timedelta(days=13):
             continue
-        long = longest[week]
-        line = (f"{label}{sum(m['distance_m'] for m in ms) / 1000:.1f} km in {len(ms)} run(s), "
-                f"longest {long['distance_m'] / 1000:.1f} km in {sec_to_hms_str(long['duration_sec'])}")
-        c = cadence.get(long["run_id"])
-        if c:
-            line += (f" ({'its longest part: ' if long.get('parts') else ''}cadence first third {c['first_spm']:.0f}, last third {c['last_spm']:.0f} spm"
-                     # the watch's speed is known to be wrong once a treadmill speed was entered
-                     + ("" if long.get("treadmill_kmh") else f", speed change {c['speed_change_pct']:+.0f}%") + ")")
-        out.append(line)
-
-    out.append("- Each run (date: distance, time, average HR):")
-    for m in sorted((m for ms in by_week.values() for m in ms), key=lambda m: pd.Timestamp(m["start_time_utc"])):
         hr = m.get("avg_hr")
-        out.append(f"  - {when(m).isoformat()}: {m['distance_m'] / 1000:.1f} km, {sec_to_hms_str(m['duration_sec'])}"
-                   + (f", {hr:.0f} bpm" if hr is not None and hr == hr and hr > 0 else "")
-                   + (f" (one run in parts: {', '.join(map(part_label, m['parts']))})" if m.get("parts") else ""))
+        out.append(f"  - {day.isoformat()}: {m['distance_m'] / 1000:.1f} km, {sec_to_hms_str(m['duration_sec'])}"
+                   + (f", {hr:.0f} bpm" if hr is not None and hr == hr and hr > 0 else ""))
+    history, _ = dashboard_runs()
     unread = [line for line in unread_strava_runs(history)
-              if pd.to_datetime(line.split(" · ")[0], errors="coerce") >= pd.Timestamp(weeks[0])]
+              if pd.to_datetime(line.split(" · ")[0], errors="coerce") >= pd.Timestamp(monday - timedelta(weeks=7))]
     if unread:
-        out.append("- Runs Strava lists that could not be read, so they are missing above (time as Strava gives it):")
-        out += [f"  - {line}" for line in unread]
+        out.append(f"  - {len(unread)} more run(s) could not be read, so the weeks above may be too low.")
     return out
 
 
-def _coach_set(s: Any) -> str:
-    """Every figure recorded for one set: weight, reps, distance, time, effort."""
-    parts = []
-    if s.weight_kg > 0:
-        parts.append(f"{s.weight_kg:g} kg" + (f"×{s.reps:g}" if s.reps > 0 else ""))
-    elif s.reps > 0:
-        parts.append(f"{s.reps:g} reps")
-    if s.distance_km > 0:
-        parts.append(f"{s.distance_km * 1000:g} m")
-    if s.duration_seconds > 0:
-        parts.append(f"{s.duration_seconds:g} s")
-    text = " ".join(parts) or "1 set (nothing recorded)"
-    return text + (f" @RPE {s.rpe:g}" if s.rpe == s.rpe else "")
-
-
 def coach_lifting(today: date) -> list[str]:
-    """Workouts of this week and the 3 before it, sets per muscle, and best estimated 1RM against the 8 weeks before."""
+    """Workouts of the last 10 days: exercises and working sets. Enough to see heavy legs before a run."""
     sets = load_dashboard_sets()
     if sets is None or sets.empty:
         return []
-    # a column with no values comes out of the database as None rather than a blank number
-    sets = sets.assign(**{c: pd.to_numeric(sets[c], errors="coerce")
-                          for c in ("weight_kg", "reps", "distance_km", "duration_seconds", "rpe")})
     day = pd.to_datetime(sets["date"])
-    monday = today - timedelta(days=today.weekday())
-    start_day = pd.Timestamp(monday - timedelta(weeks=3))  # whole weeks, so none looks smaller than it was
-    recent = sets[(day >= start_day) & (sets["set_type"] != "warmup")]
-    out = [f"  Newest workout uploaded: {day.max():%Y-%m-%d}. Anything later is not here yet."]
+    recent = sets[(day >= pd.Timestamp(today - timedelta(days=9))) & (day <= pd.Timestamp(today)) & (sets["set_type"] != "warmup")]
     if recent.empty:
-        return out + ["  - No workout recorded in the last 4 weeks."]
+        return [f"  - None recorded in the last 10 days. Newest: {day.max():%Y-%m-%d}."]
+    out = []
     for (start, title), workout in recent.sort_values("start_time", kind="stable").groupby(
             ["start_time", "title"], dropna=False):
         done = []
         for name, g in workout.groupby("exercise_title", sort=False):
-            line = f"{name}: {', '.join(_coach_set(s) for s in g.itertuples())}"
             note = _one_line(g["exercise_notes"].iloc[0]) if "exercise_notes" in g else ""
-            done.append(f"{line} (note: {note})" if note else line)
+            done.append(f"{name} {len(g)} set(s)" + (f" (note: {note})" if note else ""))
         note = _one_line(workout["description"].iloc[0]) if "description" in workout else ""
-        out.append(f"  - {start:%Y-%m-%d} {_one_line(title)}{f' (note: {note})' if note else ''}: {'; '.join(done)}")
-
-    out.append("- Sets per muscle per week (main muscle 1, helper muscle 0.5):")
-    per_week = weekly_sets_per_muscle(recent)
-    for i in range(3, -1, -1):
-        week = (monday - timedelta(weeks=i)).isoformat()
-        done_sets = ", ".join(f"{r.muscle} {r.sets:g}" for r in per_week[per_week["week_start"] == week].itertuples())
-        out.append(f"  - Week of {week}{' (not over yet)' if i == 0 else ''}: {done_sets or 'no workout recorded'}")
-
-    before = sets[(day >= start_day - pd.Timedelta(weeks=8)) & (day < start_day) & (sets["set_type"] != "warmup")]
-    now_best = best_1rm_by_exercise(recent).dropna()
-    old_best = best_1rm_by_exercise(before)
-    if not now_best.empty:
-        out.append("- Best estimated 1RM, the 4 weeks above (the 8 weeks before them). I train at different gyms, "
-                   "so machine weights may not be comparable:")
-        for name, value in now_best.items():
-            old = old_best.get(name, np.nan)
-            was = (f"{old:.0f} kg" if old == old else
-                   "no comparable set" if name in old_best.index else "not done")
-            out.append(f"  - {name}: {value:.0f} kg ({was})")
+        out.append(f"  - {pd.Timestamp(start):%Y-%m-%d} {_one_line(title)}{f' (note: {note})' if note else ''}: {', '.join(done)}")
     return out
+
+
+def _session_line(day: date, p: dict) -> str:
+    """One planned run in words, with how long it takes at the plan's own speeds."""
+    what, minutes = p["what"], None
+    n, _, rep = what.partition(" × ")
+    if p["name"] == "Threshold" and rep in REP_KMH:  # warm-up, reps with 2 min between, cool-down
+        minutes = 15 + int(n) * float(rep.split()[0]) / REP_KMH[rep] * 60 + 2 * (int(n) - 1)
+    elif p["name"] == "Long run":
+        minutes = float(what.split()[0]) / EASY_KMH * 60
+    sub = lambda k: f" ({p[k]})" if p[k] else ""  # noqa: E731
+    note = "" if p["name"] == "Long run" else f" {p['note']}"
+    return (f"{day:%a} {day.day} {day:%b}: {p['name']}, {what}" + (f", about {minutes:.0f} min in all" if minutes else "")
+            + f". Pace {p['pace']}{sub('pace_sub')}. Heart rate {p['hr'][0].lower() + p['hr'][1:]}{sub('hr_sub')}.{note}")
 
 
 def coach_plan(today: date) -> list[str]:
-    """The race, and where this week sits in the plan."""
-    cur = race_week_index(today)
-    out = [f"  Race: {RACE_NAME} on {RACE_DATE.isoformat()} ({(RACE_DATE - today).days} days away), goal under 2:30 "
-           "(7:00 /km). Singapore heat, so most runs are indoors on a treadmill."]
-    if cur is None or today < PLAN_START:
-        return out + [f"  Plan starts {PLAN_START.isoformat()}."]
-    thr, easy, lng, km, tag = RACE_WEEKS[cur]
-    out.append(f"  Plan week {cur + 1} of {len(RACE_WEEKS)}{f' ({tag})' if tag else ''}: threshold {thr}, "
-               f"easy Z2 {easy}, long run {lng}.")
+    """The race, this week's planned runs so far, and the next ones with their pace and heart rate."""
+    if today > RACE_DATE:
+        return [f"  - The {RACE_NAME} on {RACE_DATE.isoformat()} is over and no run is planned. Suggest one short easy run."]
+    out = [f"  - Race: {RACE_NAME}, {RACE_DATE:%a} {RACE_DATE.day} {RACE_DATE:%b %Y}, {(RACE_DATE - today).days} days away. "
+           "Goal: under 2:30 (7:00 /km). Most runs are on a treadmill because of the heat."]
+    if today >= PLAN_START:
+        cur = race_week_index(today)
+        out.append(f"  - This is week {cur + 1} of {len(RACE_WEEKS)}" + (f" ({RACE_WEEKS[cur][4]})" if RACE_WEEKS[cur][4] else ""))
+    ran: dict[date, float] = {}
+    runs = _coach_runs()
+    longest = max((m["distance_m"] / 1000 for d, m in runs if today - timedelta(days=55) <= d <= today), default=0)
+    if longest and (RACE_DATE - today).days <= 21:
+        out.append(f"  - The race is 21.1 km. My longest run in the last 8 weeks was {longest:.1f} km.")
+    for d, m in runs:
+        ran[d] = ran.get(d, 0.0) + m["distance_m"] / 1000
+    saturday_done = lambda d: d.weekday() == 6 and d != RACE_DATE and d - timedelta(days=1) in ran  # noqa: E731
+    for i in range(6, 0, -1):
+        day = today - timedelta(days=i)
+        p = planned_run(day)
+        if p and day.weekday() != 5 and not saturday_done(day):  # the long run may be on either weekend day
+            out.append(f"  - Planned {day:%a} {day.day} {day:%b}: {p['name']}, {p['what']}. "
+                       + (f"Ran {ran[day]:.1f} km." if day in ran else "No run recorded."))
+    if today in ran:
+        out.append(f"  - Already ran {ran[today]:.1f} km today, so the next run is on a later day.")
+    coming, day = [], max(today, PLAN_START)
+    while len(coming) < 3 and day <= RACE_DATE:
+        p = planned_run(day)
+        if p and day not in ran and not saturday_done(day):
+            weekend = p["name"] == "Long run" and day.weekday() == 5
+            coming.append(_session_line(day, p) + (" Sunday is fine too." if weekend else ""))
+            day += timedelta(days=int(weekend))
+        day += timedelta(days=1)
+    out.append("  - Planned next:")
+    out += [f"    {n}. {line}" for n, line in enumerate(coming, 1)]
+    out.append("  - My plan's rules: " + " ".join(RACE_RULES[:3]))
     return out
 
 
-def coach_pointers(today: date) -> list[str]:
-    """What the dashboard's own 'What to do next' rules say now, with the evidence they used."""
-    history, saved = dashboard_runs()
-    runs = group_mixed_runs(combine_runs(history, saved))
-    day = pd.Timestamp(today)
-    out = next_steps(runs, load_dashboard_sets(), unread_strava_runs(history), day)
-    out += plan_pointers(runs, day)
-    out += recovery_pointers(runs, _coach_log("pain_log.json"), _coach_log("morning_log.json"), day)
-    return [f"  - {line}" for line in out]
-
-
 def coach_context(today: date) -> list[str]:
-    """The prompt section covering training, recovery, rehab and experiments."""
-    since = (today - timedelta(days=55)).isoformat()
-    out = ["", "## 6. The rest of my training, recovery and rehab",
-           f"Written on {today.isoformat()}. Logs cover the last 8 weeks. A missing entry means nothing was "
-           "recorded, not that nothing happened."]
-    for title, build in (("Race and training plan", lambda: coach_plan(today)),
-                         ("What my dashboard's simple rules say now (rules of thumb, not advice)",
-                          lambda: coach_pointers(today)),
-                         ("Running, last 8 weeks", lambda: coach_running(today)),
-                         ("Strength training, this week and the 3 before (working sets)", lambda: coach_lifting(today)),
-                         ("After-run pain log", lambda: coach_pain(since)),
-                         ("Morning check", lambda: coach_morning(since)),
-                         ("Rehab exercises", lambda: coach_rehab(since)),
-                         ("My experiments", lambda: coach_experiments(today))):
+    """The prompt's facts beyond the picked run. What decides the next run comes last, next to the instructions."""
+    out, empty = [], []
+    for title, build in (("Running", lambda: coach_running(today)),
+                         ("Lifting, last 10 days", lambda: coach_lifting(today)),
+                         ("Rehab exercises from my physio, last 2 weeks", lambda: coach_rehab(today)),
+                         ("Experiments running now", lambda: coach_experiments(today)),
+                         ("Sleep, soreness and tiredness", lambda: coach_morning(today)),
+                         ("Pain after runs, last 3 weeks", lambda: coach_pain(today)),
+                         ("My race plan", lambda: coach_plan(today))):
         try:
-            lines = build() or ["  - Nothing recorded."]
+            lines = build()
         except Exception:  # one unreadable source must not stop the prompt
             lines = ["  - Could not be read, so treat this as unknown."]
-        out += ["", f"### {title}", *lines]
+        if lines:
+            out += ["", f"## {title}", *lines]
+        elif not title.startswith("Experiments"):
+            empty.append(title)
+    try:
+        limit = coach_pain_limit(today)
+    except Exception:
+        limit = "unknown, the pain log could not be read. The next run only counts if I start it without pain."
+    out += ["", "## Now", f"  - Today is {today:%a} {today.day} {today:%b %Y}."]
+    if empty:
+        out.append(f"  - Not recorded: {'; '.join(empty)}.")
+    out.append(f"  - My pain limit: {limit}")
     return out
 
 
 # ---------------------------------------------------------------------------
 # Tab: Coach
 # ---------------------------------------------------------------------------
+def coach_goal(day: date) -> str:
+    """The goal the race plan had for that day, so it rarely needs picking by hand."""
+    p = planned_run(day)
+    return {"Threshold": INTERVAL_GOALS[0], "Calibration": INTERVAL_GOALS[2], "Long run": "Long run",
+            RACE_NAME: "Tempo / steady state"}.get(p["name"] if p else "", "Zone 2 aerobic base")
+
+
 def render_coach(ctx: dict) -> None:
     store, meta, settings, slug = ctx["store"], ctx["meta"], ctx["settings"], ctx["slug"]
     section("Coach prompt")
     st.caption("Packs your records into one prompt for Claude, ChatGPT or Gemini.")
-    how_it_works("Packages this workout with your running, lifting, pain, morning, rehab and experiment records into one "
-                 "prompt. It includes health details, so check it before pasting. Tap Generate again after logging something new.",
+    how_it_works("The run you pick, your next planned runs, and short summaries of your recent running, pain, sleep, lifting and "
+                 "rehab. It asks for one next run in 120 words or fewer. "
+                 "It includes health details, so check it before pasting. Tap Generate again after logging something new.",
                  "What goes in")
     if not meta:
         empty_state("No runs yet", "Upload a workout first.")
@@ -2806,23 +2800,24 @@ def render_coach(ctx: dict) -> None:
         m = pick_part(m, "ai_part")
     rs = store.load_run(m["run_id"])
 
+    goals = ["Zone 2 aerobic base", "Tempo / steady state", *INTERVAL_GOALS[:2], "Long run", "Recovery / easy + strides", INTERVAL_GOALS[2]]
+    rid = m["run_id"]  # in the keys, so one run's answers don't carry over to the next
     c1, c2 = st.columns(2)
     with c1:
-        intent = st.selectbox("Goal", ["Zone 2 aerobic base", "Tempo / steady state", "Threshold intervals (e.g. 5×1 km)",
-                                       "2.4 km time trial / race", "Long run", "Recovery / easy + strides", "Calibration step test"],
-                              key=f"ai_intent_{slug}")
-        rpe = st.slider("RPE (1–10)", 1, 10, 6, key=f"ai_rpe_{slug}")
+        intent = st.selectbox("Goal", goals, index=goals.index(coach_goal(date.fromisoformat(m["run_date"]))), key=f"ai_intent_{slug}_{rid}")
     with c2:
-        env_choice = st.selectbox("Environment", ["Auto", "Outdoor", "Indoor"], key=f"ai_env_{slug}")
-        block = st.selectbox("Telemetry detail", [60, 30, 10, 120], key=f"ai_blk_{slug}",
-                             format_func=lambda s: {60: "60 s blocks (balanced)", 30: "30 s (intervals)",
-                                                    10: "10 s (fine detail, short reps)", 120: "120 s (long runs)"}[s])
+        rpe = st.selectbox("How hard it felt (1–10)", range(1, 11), index=None, placeholder="Not set", key=f"ai_rpe_{slug}_{rid}")
+    with st.expander("More options"):
+        env_choice = st.selectbox("Environment", ["Auto", "Outdoor", "Indoor"], key=f"ai_env_{slug}_{rid}")
+        block = st.selectbox("Detail", [0, 60, 30, 10, 120], key=f"ai_blk_{slug}_{rid}",
+                             format_func=lambda s: {0: "Auto (each km, or each minute for intervals)", 60: "Every 60 s", 30: "Every 30 s",
+                                                    10: "Every 10 s (short reps)", 120: "Every 120 s"}[s])
     override = saved_kmh = float(m.get("treadmill_kmh") or 0.0)
     if m.get("is_indoor") or env_choice == "Indoor":
         override = st.number_input("Constant treadmill speed (km/h, 0 = use watch)", 0.0, 22.0, saved_kmh, 0.1, key=f"ai_tm_{slug}_{m['run_id']}",
                                    help="Use on steady treadmill runs when the wrist speed drifted from the belt speed. Generate prompt "
                                         "saves it with the run, so your distances and totals use it too. Set 0 to go back to the watch.")
-    notes = st.text_input("Context (sleep, soreness, shoes, incline…)", placeholder="e.g. 5 h sleep, heavy legs from gym", key=f"ai_notes_{slug}")
+    notes = st.text_input("Context (sleep, soreness, shoes, incline…)", placeholder="e.g. 5 h sleep, heavy legs from gym", key=f"ai_notes_{slug}_{rid}")
 
     sk = f"ai_bundle_{slug}"
     if st.button("Generate prompt", type="primary", key=f"ai_gen_{slug}", width="stretch"):
@@ -2833,7 +2828,7 @@ def render_coach(ctx: dict) -> None:
             m = next(x for x in meta if x["run_id"] == m["run_id"])
         with st.spinner("Crunching telemetry…"):
             st.session_state[sk] = (*build_ai_analysis_bundle(
-                ctx["profile"], rs, m, meta, settings, ctx["zones"], ctx["cal_points"], ctx["clean_all"],
+                rs, m, meta, settings, ctx["zones"], ctx["cal_points"], ctx["clean_all"],
                 env_choice, intent, rpe, notes, int(block), float(override),
                 coach_context(date.fromisoformat(local_date_str(pd.Timestamp.now(tz="UTC"))))), m["run_id"])
         if speed_changed:
@@ -2843,8 +2838,8 @@ def render_coach(ctx: dict) -> None:
             st.rerun()  # the other tabs were already drawn with the old distance
     if sk not in st.session_state:
         return
-    text, s, chart_df, rid = st.session_state[sk]
-    if rid != m["run_id"]:
+    text, s, chart_df, made_for = st.session_state[sk]
+    if made_for != m["run_id"]:
         st.info("This prompt is for a different run. Tap **Generate prompt** to refresh it.")
     a, b, c, d = st.columns(4)
     a.metric("vs baseline", f"{s['settled_delta']:+.1f} bpm" if np.isfinite(s["settled_delta"]) else "—")
@@ -2860,7 +2855,8 @@ def render_coach(ctx: dict) -> None:
                                  line=dict(color=COLORS["cal"], width=2, dash="dash"), hovertemplate="exp %{y:.0f}<extra></extra>"))
         fig.update_xaxes(title="Elapsed (min)")
         show_chart(style_fig(fig, 230), key=f"ai_chart_{slug}")
-    st.caption("Tap the copy icon (top-right of the box), then paste into your AI chat.")
+    st.caption("Tap the copy icon (top-right of the box), then paste into your AI chat. "
+               "The answer should start with your next run. Ask \"tell me more\" for detail.")
     st.code(text, language="markdown")
     st.download_button("Download .md", icon=":material/download:", data=text.encode("utf-8"), file_name=f"coach_{slug}_{m['run_date']}.md",
                        mime="text/markdown", key=f"ai_dl_{slug}", width="stretch")
@@ -3646,24 +3642,6 @@ def render_next_steps(history: list[dict], runs: list[dict], sets: pd.DataFrame 
         with st.expander("Past pointers and what followed"):
             for e in reversed(kept[:-1][-8:]):
                 st.markdown(f"**{e['date']}**  \n" + "  \n".join(e["pointers"]) + f"  \n*{pointer_review(e, runs, today)}*")
-
-
-@st.cache_data(max_entries=4, show_spinner="Reading your long runs…")
-def _long_run_cadence(run_ids: tuple[str, ...], db_changed: int) -> dict:
-    """cadence_thirds for each run id. `db_changed` makes the result refresh after an upload."""
-    store = ProfileStore(OWNER)
-    saved = [r for r in run_ids if store.run_path(r).exists()]
-    out = {r: cadence_thirds(store.load_run(r)) for r in saved}
-    rest = [r for r in run_ids if r not in out]
-    if rest and DB_PATH.exists():
-        marks = ",".join("?" * len(rest))
-        points = _query_db(f"SELECT run_id, time, cadence_spm, speed_ms FROM trackpoints WHERE run_id IN ({marks})",
-                           tuple(rest))
-        points["time"] = pd.to_datetime(points["time"], utc=True, format="ISO8601")
-        for col in ("cadence_spm", "speed_ms"):
-            points[col] = pd.to_numeric(points[col], errors="coerce")
-        out.update({rid: cadence_thirds(g) for rid, g in points.groupby("run_id")})
-    return out
 
 
 def render_weekly_chart(runs: list[dict]) -> None:

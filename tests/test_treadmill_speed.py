@@ -53,10 +53,9 @@ class TreadmillSpeedTest(unittest.TestCase):
         self.assertFalse(at.exception)
         belt = json.loads(META.read_text(encoding="utf-8"))[1]
         self.assertEqual((belt["treadmill_kmh"], belt["distance_m"]), (9.0, 7000.0))  # the watch's figure is kept
-        prompt = next(c.value for c in at.code if "# Running Workout Audit" in c.value)
+        prompt = next(c.value for c in at.code if "## How to answer" in c.value)
         self.assertIn("the whole run was 7.00 km", prompt)   # 1 km + 40 min at 9 km/h
         self.assertIn("Treadmill 6.0 km part", prompt)
-        self.assertIn("2026-12-20: 7.0 km", prompt)
         self.assertEqual(at.selectbox(key="ai_pick_ian").value, "out")  # still the run that was picked
         self.assertEqual(at.number_input(key="ai_tm_ian_belt").value, 9.0)
 

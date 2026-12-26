@@ -95,7 +95,7 @@ Using Plotly, the app then draws:
 | **Plan** | The calculator. Choose outdoor/indoor and "my runs" or "calibration" as the data source, set expected dew point, then convert heart rate ↔ pace. Also shows training-zone paces. This is the only place your heat cost is shown. |
 | **Race** | Countdown, the 14-week plan and race-day pacing. |
 | **Training** | The Calendar, Lifts, one weekly distance and long-run chart, and one list of all runs. Pick a run to see distance, time, pace, heart rate, weather, drift, cadence fade, a heart rate and pace chart against "expected" heart rate, a **map** coloured by heart rate (outdoor only) and per-kilometre splits. |
-| **Coach** | Pick a run, goal and how hard it felt; the app builds one long text containing your numbers and a small chart, ready to copy into an AI chatbot or download as a `.md` file. It also shows one sentence on your fitness trend. |
+| **Coach** | Pick a run; the app builds one text with that run, your next planned runs, your pain limit and short summaries of the rest, ready to copy into an AI chatbot. It asks for one next run in 120 words or fewer. There is a small chart, and a `.md` download. It also shows one sentence on your fitness trend. |
 | **More** | One "Add data" box (watch files, Hevy `.csv`, Strava `.zip`), settings with the advanced options folded away, stored runs, backup, the Calibrate step test, and data problems (including unreadable Strava runs). |
 
 ---
