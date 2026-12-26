@@ -187,5 +187,28 @@
     "start_lat": null,
     "start_lon": null,
     "weather": null
+  },
+  {
+    "run_id": "20261226T145710Z_c213f655",
+    "file_hash": "c213f65510b2995d",
+    "file_name": "261226_3_Outdoor.fit",
+    "sport": "running",
+    "start_time_utc": "2026-12-26T14:57:10+00:00",
+    "run_date": "2026-12-26",
+    "duration_sec": 406.0,
+    "distance_m": 838.8,
+    "raw_points": 396,
+    "is_indoor": false,
+    "avg_hr": 150.3,
+    "max_hr": 158,
+    "elev_gain_m": 2.0,
+    "start_lat": 1.3199,
+    "start_lon": 103.8276,
+    "weather": {
+      "temp_c": 25.1,
+      "rh_pct": 97.0,
+      "dew_c": 24.6,
+      "source": "Open-Meteo"
+    }
   }
 ]
