@@ -186,7 +186,8 @@
     "elev_gain_m": null,
     "start_lat": null,
     "start_lon": null,
-    "weather": null
+    "weather": null,
+    "treadmill_kmh": 9.0
   },
   {
     "run_id": "20261226T145710Z_c213f655",
