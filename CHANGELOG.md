@@ -4,13 +4,13 @@ What changed in the app, newest first, in plain English. Add a line here with ev
 
 ## 26 Dec 2026 (overnight review)
 **New**
-- **Today**: a "Today's run" card at the top shows the run your race plan has for today, with its pace and heart-rate range. If there is no run today it says so and names the next one.
+- **Today**: a "Today's run" card at the top shows the run your race plan has for today, with its pace and heart-rate range.
 
 **Changed**
 - **Today**: the morning check button now sits right under its reminder, instead of at the bottom of the page.
 - **Log**: soreness and tiredness are now numbers you tap, 0 to 10. Nothing is chosen for you and both are needed, so "0 sore, 0 tired" can't be saved by accident. A new day starts blank, and picking an earlier date shows what you saved for it.
 - The four small labels (sync, name, runs, cal stages) moved from the top of every tab to **More**.
-- **Training**: on a phone, a run's heart rate and pace are now two charts, one above the other, instead of two lines crossing on one chart.
+
 
 ## 25 Dec 2026 (overnight review)
 **Fixed**

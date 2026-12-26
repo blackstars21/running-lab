@@ -3634,46 +3634,6 @@ def _detail_points(run_id: str) -> pd.DataFrame:
     return g
 
 
-def run_figure(g: pd.DataFrame, zones: list[dict], slope: float, b0: float, stacked: bool) -> go.Figure:
-    """Heart rate and pace over one run: overlaid with two scales, or `stacked` in two panels for a phone."""
-    t_min = g["elapsed_sec"] / 60
-    spd = g["speed_kmh"].rolling(15, min_periods=3, center=True).median()
-    pace_min = (60.0 / spd).where(spd > 4.0)
-    if stacked:
-        fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.13,
-                            subplot_titles=("Heart rate (bpm)", "Pace (min/km)"))
-        fig.update_annotations(x=0, xanchor="left", font_size=12)
-        hr_at, pace_at = dict(row=1, col=1), dict(row=2, col=1)
-    else:
-        fig = make_subplots(specs=[[{"secondary_y": True}]])
-        hr_at, pace_at = dict(secondary_y=False), dict(secondary_y=True)
-    for z in zones:
-        fig.add_hrect(y0=z["lo_bpm"], y1=z["hi_bpm"], fillcolor=z["color"], opacity=0.06, line_width=0,
-                      **(hr_at if stacked else {}))
-    fig.add_trace(go.Scatter(x=t_min, y=g["hr"], name="HR", line=dict(color=COLORS["hr"], width=1.8),
-                             hovertemplate="%{y:.0f} bpm<extra></extra>"), **hr_at)
-    fig.add_trace(go.Scatter(x=t_min, y=pace_min, name="Pace", line=dict(color=COLORS["pace"], width=1.6),
-                             customdata=[sec_to_pace_str(p * 60) if np.isfinite(p) else "" for p in pace_min],
-                             hovertemplate="%{customdata} /km<extra></extra>"), **pace_at)
-    fig.add_trace(go.Scatter(x=t_min, y=np.where(spd > 4, slope * spd + b0, np.nan), name="Expected HR",
-                             line=dict(color=COLORS["cal"], width=1.4, dash="dot"),
-                             hovertemplate="exp %{y:.0f}<extra></extra>"), **hr_at)
-    pv = pace_min.dropna()
-    if not pv.empty:
-        lo, hi = pv.quantile(0.02), pv.quantile(0.98)
-        ticks = np.arange(math.floor(lo * 2) / 2, hi + 0.5, 0.5)
-        fig.update_yaxes(range=[hi + 0.2, lo - 0.2], showgrid=stacked, tickvals=ticks,
-                         ticktext=[sec_to_pace_str(t * 60) for t in ticks], title=None if stacked else "Pace", **pace_at)
-    if not stacked:
-        fig.update_yaxes(title="HR (bpm)", secondary_y=False)
-    fig.update_xaxes(title="Elapsed (min)", **(pace_at if stacked else {}))
-    fig.update_layout(hovermode="x unified")
-    style_fig(fig, 460 if stacked else 320)
-    if stacked:
-        fig.update_layout(legend_y=1.07, margin_t=58)
-    return fig
-
-
 def render_run_detail(ctx: dict, m: dict) -> None:
     zones, settings, slug = ctx["zones"], ctx["settings"], ctx["slug"]
     g = _detail_points(m["run_id"])
@@ -3706,9 +3666,30 @@ def render_run_detail(ctx: dict, m: dict) -> None:
     env = "Indoor" if _is_indoor(m) else "Outdoor"
     bm = resolve_benchmark(ctx["cal_points"], ctx["clean_all"], settings, env)
     b0 = bm["b0_in"] if env == "Indoor" else bm["b0_out"]
-    for shape, stacked in (("wide", False), ("narrow", True)):  # ui.py shows the one that fits the screen
-        with st.container(key=f"runchart_{shape}"):
-            show_chart(run_figure(g, zones, bm["slope"], b0, stacked), key=f"detail_chart_{shape}_{slug}")
+    t_min = g["elapsed_sec"] / 60
+    spd = g["speed_kmh"].rolling(15, min_periods=3, center=True).median()
+    pace_min = (60.0 / spd).where(spd > 4.0)
+    fig = make_subplots(specs=[[{"secondary_y": True}]])
+    for z in zones:
+        fig.add_hrect(y0=z["lo_bpm"], y1=z["hi_bpm"], fillcolor=z["color"], opacity=0.06, line_width=0)
+    fig.add_trace(go.Scatter(x=t_min, y=g["hr"], name="HR", line=dict(color=COLORS["hr"], width=1.8),
+                             hovertemplate="%{y:.0f} bpm<extra></extra>"), secondary_y=False)
+    fig.add_trace(go.Scatter(x=t_min, y=pace_min, name="Pace", line=dict(color=COLORS["pace"], width=1.6),
+                             customdata=[sec_to_pace_str(p * 60) if np.isfinite(p) else "" for p in pace_min],
+                             hovertemplate="%{customdata} /km<extra></extra>"), secondary_y=True)
+    fig.add_trace(go.Scatter(x=t_min, y=np.where(spd > 4, bm["slope"] * spd + b0, np.nan), name="Expected HR",
+                             line=dict(color=COLORS["cal"], width=1.4, dash="dot"),
+                             hovertemplate="exp %{y:.0f}<extra></extra>"), secondary_y=False)
+    pv = pace_min.dropna()
+    if not pv.empty:
+        lo, hi = pv.quantile(0.02), pv.quantile(0.98)
+        ticks = np.arange(math.floor(lo * 2) / 2, hi + 0.5, 0.5)
+        fig.update_yaxes(secondary_y=True, range=[hi + 0.2, lo - 0.2], showgrid=False,
+                         tickvals=ticks, ticktext=[sec_to_pace_str(t * 60) for t in ticks], title="Pace")
+    fig.update_yaxes(title="HR (bpm)", secondary_y=False)
+    fig.update_xaxes(title="Elapsed (min)")
+    fig.update_layout(hovermode="x unified")
+    show_chart(style_fig(fig, 320), key=f"detail_chart_{slug}")
 
     if env == "Outdoor" and g["lat"].notna().any():
         gg = g.dropna(subset=["lat", "lon"]).iloc[::3]
@@ -4158,30 +4139,20 @@ def planned_run(day: date) -> dict | None:
 
 
 def todays_run_html(today: date, runs: list[dict]) -> str:
-    """The card at the top of Today: the planned run, or plainly that there is none and what comes next."""
+    """The card at the top of Today: the planned run. Empty on a day without one."""
+    p = planned_run(today)
+    if not p:
+        return ""
     km = sum(m["distance_m"] for m in runs
              if m.get("sport") != "walking" and local_date_str(m["start_time_utc"]) == today.isoformat()) / 1000
     logged = f'<div class="rc-status">Already logged today: {km:.1f} km.</div>' if km else ""
-    p = planned_run(today)
-    if p:
-        def box(label: str, value: str, sub: str) -> str:
-            return f'<div><span>{label}</span><b>{esc(value)}</b><small>{esc(sub)}</small></div>'
-        return (f'<div class="hero trun" style="--zc:{p["color"]}"><div class="hero-zone"><i></i><b>{esc(p["name"])}</b></div>'
-                f'<div class="trun-what">{esc(p["what"])}</div>'
-                f'<div class="rc-goal">{box("Pace", p["pace"], p["pace_sub"])}{box("Heart rate", p["hr"], p["hr_sub"])}</div>'
-                f'<div class="rc-status">{esc(p["note"])}</div>{logged}</div>')
-    if today > RACE_DATE:
-        why = "The race plan is finished."
-    elif today < PLAN_START:
-        why = f"The race plan starts on Mon {PLAN_START.day} {PLAN_START:%b}."
-    else:
-        after = next(d for i in range(1, 8) if planned_run(d := today + timedelta(days=i)))
-        nxt = planned_run(after)
-        why = f"Next in your plan: {after:%a}, {nxt['name']}, {nxt['what']}."
-        if today.weekday() == 1 and RACE_WEEKS[race_week_index(today)][0] == RACE_DONE:
-            why = "This week's threshold run was done early. " + why
-    return (f'<div class="hero trun"><div class="hero-zone"><b>No run planned today</b></div>'
-            f'<div class="rc-status">{esc(why)}</div>{logged}</div>')
+
+    def box(label: str, value: str, sub: str) -> str:
+        return f'<div><span>{label}</span><b>{esc(value)}</b><small>{esc(sub)}</small></div>'
+    return (f'<div class="hero trun" style="--zc:{p["color"]}"><div class="hero-zone"><i></i><b>{esc(p["name"])}</b></div>'
+            f'<div class="trun-what">{esc(p["what"])}</div>'
+            f'<div class="rc-goal">{box("Pace", p["pace"], p["pace_sub"])}{box("Heart rate", p["hr"], p["hr_sub"])}</div>'
+            f'<div class="rc-status">{esc(p["note"])}</div>{logged}</div>')
 
 
 def race_week_html(today: date) -> str:
@@ -4294,8 +4265,10 @@ def render_today(ctx: dict, history: list[dict], saved: list[dict], sets: pd.Dat
     except (OSError, ValueError):
         text, done = "Your morning log can't be read right now, so this can't show whether today is done.", False
     runs = combine_runs(history, saved)
-    section("Today's run")
-    st.markdown(todays_run_html(today, runs), unsafe_allow_html=True)
+    card = todays_run_html(today, runs)
+    if card:
+        section("Today's run")
+        st.markdown(card, unsafe_allow_html=True)
     section("Morning check")
     st.markdown(f'<div class="mstat {"done" if done else ""}"><span class="dot"></span><p>{esc(text)}</p></div>', unsafe_allow_html=True)
     st.button("Change morning check" if done else "Log morning check", key="log_Morning", on_click=open_log, args=("Morning",),

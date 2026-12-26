@@ -169,10 +169,6 @@ div[data-testid="stTabs"] [role="tab"][aria-selected="false"] p { color: var(--s
 .trun .rc-goal small { display:block; font-size: .74rem; color: var(--steel); line-height: 1.35; }
 .trun .rc-goal b { white-space: normal; }
 
-/* ---- run chart: one chart on wide screens, two stacked panels on phones ---- */
-[class*="st-key-runchart_narrow"] { display: none; }
-@media (max-width: 640px) { [class*="st-key-runchart_wide"] { display: none; } [class*="st-key-runchart_narrow"] { display: flex; } }
-
 /* ---- notes ---- */
 .conf { display:flex; gap:10px; align-items:flex-start; padding: 11px 14px; margin: 4px 0 6px; font-size: .84rem; line-height: 1.5;
   color: var(--dim); background: color-mix(in srgb, var(--cc, var(--steel)) 7%, transparent); border-radius: 10px;
