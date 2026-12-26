@@ -169,5 +169,23 @@
       "dew_c": 24.6,
       "source": "Open-Meteo"
     }
+  },
+  {
+    "run_id": "20261226T141340Z_690eefc5",
+    "file_hash": "690eefc5b683dfde",
+    "file_name": "261226_2_Indoor.fit",
+    "sport": "running",
+    "start_time_utc": "2026-12-26T14:13:40+00:00",
+    "run_date": "2026-12-26",
+    "duration_sec": 2572.0,
+    "distance_m": 7424.5,
+    "raw_points": 2145,
+    "is_indoor": true,
+    "avg_hr": 151.2,
+    "max_hr": 160,
+    "elev_gain_m": null,
+    "start_lat": null,
+    "start_lon": null,
+    "weather": null
   }
 ]
