@@ -14,13 +14,13 @@
   {
     "date": "2026-12-14",
     "soreness": 1,
-    "hours_slept": 7.0,
+    "hours_slept": 7,
     "tiredness": 1
   },
   {
     "date": "2026-12-15",
     "soreness": 1,
-    "hours_slept": 7.0,
+    "hours_slept": 7,
     "tiredness": 3
   },
   {
@@ -40,5 +40,11 @@
     "soreness": 1,
     "hours_slept": 9.75,
     "tiredness": 8
+  },
+  {
+    "date": "2026-12-30",
+    "soreness": 0,
+    "hours_slept": 7.7,
+    "tiredness": 1
   }
 ]
