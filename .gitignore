@@ -17,3 +17,6 @@ seed/
 .pulled
 # Test hook bookkeeping
 .claude/hooks/.last_tests.json
+online/public/
+.wrangler/
+.dev.vars

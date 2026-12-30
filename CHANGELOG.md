@@ -2,6 +2,74 @@
 
 What changed in the app, newest first, in plain English. Add a line here with every change.
 
+## 30 Dec 2026 (audit fixes)
+**Fixed**
+- The online Streamlit app now re-reads what the new web page saved (published).
+- Web page: adding many watch files at once now waits its turn instead of failing, each run file is downloaded once a visit, and the passcode is hidden as you type it.
+- Added a test for the page's own saving code.
+- Notes now say the repository is public, as the owner chose.
+- Brought the notes up to date and saved the new web page's code on the `html-version` branch.
+
+## 30 Dec 2026 (new web page, tidier screens)
+
+- Checked every screen at phone and laptop width with made-up data, and fixed spacing and cut-off text. On a phone: the Pain and Rehab history now stacks each entry instead of running off the side; the Coach's Goal box is full width; race-day paces, zone cards and pace planner buttons no longer wrap unevenly. Also: more room around Log form questions, Coach results, the More run count and the calibration stages; the Morning history columns fit; Today's lines start with a capital. Published online. The current app is unchanged.
+- On an iPhone, opened from the Home Screen, the page now fills the screen and the tab bar sits flush with the bottom edge. Safari and laptop look as before. The first try left the bar floating on the owner's iPhone; a second way of spotting Home Screen mode is now published, not yet confirmed on the iPhone. The title's arrow no longer shows as an emoji on iPhone.
+
+## 30 Dec 2026 (new web page, part 11)
+
+- The new web page is **online** at https://running-lab.scratch-2026-12-22-6a461e.workers.dev (Cloudflare, free plan). Anyone with the address can view; saving and deleting need your passcode. Checked online: it loads your real data on every tab, and saving or deleting without the right passcode is refused. Not yet done: a real save from the online page, and a check on the iPhone. The current app is unchanged.
+
+## 30 Dec 2026 (new web page, part 10)
+
+- With a filled-in secrets file, the new web page now shows your **real data** and saves to the same GitHub `data` branch as the current app. Saving and deleting need your passcode. The coach prompt and the screens compared matched the current app on real data. Saving was tried on a test branch, since deleted: neither side lost the other's changes.
+- The current app now picks up what the new page saved before it saves anything itself, so it doesn't undo it. The online app gets this only once it is published.
+
+## 30 Dec 2026 (new web page, part 9)
+
+- The new web page now has the **Coach** tab. It builds the same prompt as the current app, with a **Copy prompt** button and a download. "Raw points" is offered again in the new page's Settings. Tried with made-up data only, and Copy has not been tried on a real phone. The current app is unchanged.
+
+## 30 Dec 2026 (new web page, part 8)
+
+- The new web page can now take in a **Strava export (.zip)** and a **Hevy export (.csv)** under More > Add data. Importing the same export twice adds nothing, and an import that fails changes nothing. What it saves can be read by the current app, and **More > Backup > Download history** gives you that file. It is still kept in this browser only, and was tried with made-up data only. The current app is unchanged.
+
+## 30 Dec 2026 (Raw points fix)
+
+- Choosing "Raw points" under Advanced settings ("Steady-state bins") no longer crashes the app.
+
+## 30 Dec 2026 (new web page, part 7)
+
+- The new web page's **More** tab now works: add .fit, .tcx and .gpx runs, change settings, delete runs, download a backup, and enter or pull out calibration stages. Everything is kept in this browser only, and the current app cannot see it yet. Run files it writes can be read by the current app, and a saved run file is never changed. Hevy and Strava files are still added in the current app. The current app is unchanged.
+
+## 29 Dec 2026 (new web page, part 6)
+
+- The new web page's **Training** tab now has the calendar, lifts (with muscle groups) and the weekly running chart above the run list, and **More** shows Data problems. It reads the history database in the browser, so older runs and workouts count on Today and the pain chart too. It uses made-up data only, and the figures match the current app on it. Adding data is still done in the current app. The current app is unchanged.
+
+## 29 Dec 2026 (new web page, part 5)
+
+- The new web page's **Today** tab now works, and the page opens on it: today's planned run, the morning check, "What to do next" (with the lines still waiting on data folded away), past pointers and what followed, and this week's runs. The wording and figures match the current app on made-up data. Today and Race now say "Already logged today" when a run is in. Lifting lines say "not enough data yet" until workouts can be brought in. The current app is unchanged.
+
+## 29 Dec 2026 (new web page, part 4)
+
+- The new web page now has the **Log**, reached by the App · Log buttons at the top: Morning, Pain (with the chart of where pain starts on long runs), Rehab and Experiments. You can add, see and delete entries, and they stay on this device in this browser. It does not copy them to GitHub or show the entries already in the current app. The current app is unchanged.
+
+## 29 Dec 2026 (new web page, part 3)
+
+- The glass on the new web page now moves like Rotate's: the tab highlight springs and stretches to the tab you tap, buttons and tabs react to a press, and they brighten under a mouse. All of it stays still if your device asks for less motion.
+- The new web page's **Plan** tab now works: pace from heart rate and back, outdoor or indoor, your heat cost by dew point, your five zones and how sure it is, plus a button for current weather that says so if it cannot be fetched. It gives the same numbers as the current app and uses made-up runs only. The current app is unchanged.
+
+## 29 Dec 2026 (new web page, part 2)
+
+- The new web page now looks like the current app: the same colours, fonts, header, tab icons and cards. The tab bar and buttons have SG Transit's "liquid glass" effect.
+- The new web page's Training tab now lists runs and opens one, with its figures, a heart rate and pace chart, the route shape and kilometre splits. It uses made-up runs only. To open it, double-click "Open Running Lab" in the `web` folder. The current app is unchanged.
+
+## 29 Dec 2026 (new web page, part 1)
+**New**
+- A plain web page version of the app has started, in `web/` (open `web/index.html`). Only the **Race** tab works: today's planned run, this week and all 14 weeks. The other tabs say they are not built yet, and the current app is unchanged.
+
+## 29 Dec 2026 (planning only)
+**Added**
+- Wrote 11 planning tickets for rebuilding the app as a plain web page, in `.scratch/running-lab-html/issues`. The app itself is unchanged.
+
 ## 27 Dec 2026 (overnight: shorter Coach answers)
 **Changed**
 - **Coach**: the prompt now asks for one next run first (what, which day, how long, pace or heart rate, when to stop), then up to 3 short reasons, in 120 words at most. Ask "tell me more" in the chat if you want detail.

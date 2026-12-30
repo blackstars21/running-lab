@@ -1,0 +1,44 @@
+[
+  {
+    "date": "2026-12-05",
+    "env": "Indoor",
+    "speed_kmh": 9.0,
+    "hr": 138,
+    "note": "made up"
+  },
+  {
+    "date": "2026-12-05",
+    "env": "Indoor",
+    "speed_kmh": 10.0,
+    "hr": 148,
+    "note": "made up"
+  },
+  {
+    "date": "2026-12-05",
+    "env": "Indoor",
+    "speed_kmh": 11.0,
+    "hr": 159,
+    "note": "made up"
+  },
+  {
+    "date": "2026-12-12",
+    "env": "Outdoor",
+    "speed_kmh": 9.0,
+    "hr": 149,
+    "note": "made up"
+  },
+  {
+    "date": "2026-12-12",
+    "env": "Outdoor",
+    "speed_kmh": 10.0,
+    "hr": 158,
+    "note": "made up"
+  },
+  {
+    "date": "2026-12-12",
+    "env": "Outdoor",
+    "speed_kmh": 11.0,
+    "hr": 170,
+    "note": "made up"
+  }
+]

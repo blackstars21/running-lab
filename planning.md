@@ -1,5 +1,7 @@
 # How this project works (plain-English guide)
 
+> 30 Dec 2026: this describes the Streamlit app. A plain web page version now exists beside it in `web/` and `online/`; see README.md.
+
 ## What the app does
 
 **HR ↔ Pace Lab** is a small website for one runner (Ian) who trains in Singapore's heat. It answers one question:

@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0F1316">
+<meta name="color-scheme" content="dark">
+<!-- opens full screen from the iPhone Home Screen; "black" keeps the status bar above the page -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Running Lab">
+<title>Running Lab</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded&icon_names=fitness_center,flag,forum,healing,more_horiz,route,science,self_improvement,today,wb_twilight&display=block">
+<link rel="stylesheet" href="style.css">
+<script defer src="mode.js"></script>
+<script defer src="race.js"></script>
+<script defer src="parquet.js"></script>
+<script defer src="sqlite.js"></script>
+<script defer src="store.js"></script>
+<script defer src="runs.js"></script>
+<script defer src="files.js"></script>
+<script defer src="imports.js"></script>
+<script defer src="model.js"></script>
+<script defer src="plan.js"></script>
+<script defer src="log.js"></script>
+<script defer src="today.js"></script>
+<script defer src="training.js"></script>
+<script defer src="coach.js"></script>
+<script defer src="more.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <header><h1><svg viewBox="0 0 26 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 10h5l2.5-7 4 13 3-9 1.5 3H25"/></svg>HR ↔&#xFE0E; Pace Lab</h1><span id="test-day" class="test-day" hidden></span></header>
+  <nav class="switch" aria-label="App or Log"><a class="glass" href="#today">App</a><a class="glass" href="#morning">Log</a></nav>
+  <noscript><p>This page needs JavaScript switched on.</p></noscript>
+  <main>
+    <div id="flash" class="card" role="status" hidden></div>
+    <section id="today" aria-label="Today" hidden>
+      <div id="today-card"></div>
+      <h2 class="section-h">Morning check</h2>
+      <div id="today-morning"></div>
+      <h2 class="section-h">What to do next</h2>
+      <div id="today-next"></div>
+      <div id="today-week"></div>
+      <h2 class="section-h">Logs</h2>
+      <div class="parts"><a class="glass btn" href="#pain">Pain</a><a class="glass btn" href="#rehab">Rehab</a><a class="glass btn" href="#experiments">Experiments</a></div>
+    </section>
+    <section id="race" aria-label="Race" hidden>
+      <div id="hero"></div>
+      <h2 id="today-h" class="section-h">Today's run</h2>
+      <div id="today-run"></div>
+      <div id="this-week"></div>
+      <h2 class="section-h">How to do each run</h2>
+      <div id="how" class="how"></div>
+      <h2 class="section-h">Long run build-up</h2>
+      <div id="bars"></div>
+      <h2 class="section-h">Week by week</h2>
+      <details class="all-weeks">
+        <summary class="glass">Show all 14 weeks</summary>
+        <div id="weeks"></div>
+      </details>
+      <h2 class="section-h">Race day</h2>
+      <div id="split"></div>
+      <h2 class="section-h">Rules</h2>
+      <div id="rules"></div>
+    </section>
+    <section id="plan-tab" aria-label="Plan" hidden>
+      <h2 class="section-h">Pace planner</h2>
+      <div id="planner"></div>
+    </section>
+    <section id="training" aria-label="Training" hidden>
+      <h2 class="section-h">Calendar</h2>
+      <div id="calendar"></div>
+      <h2 class="section-h">Lifts</h2>
+      <div id="lifts"></div>
+      <h2 class="section-h">Weekly running</h2>
+      <div id="weekly"></div>
+      <h2 class="section-h">Runs</h2>
+      <div id="runs"></div>
+    </section>
+    <section id="coach-tab" aria-label="Coach" hidden>
+      <h2 class="section-h">Coach prompt</h2>
+      <p class="note">Packs your records into one prompt for Claude, ChatGPT or Gemini.</p>
+      <details class="all-weeks"><summary class="glass">What goes in</summary><p class="card">The run you pick, your next planned runs, and short summaries of your recent running, pain, sleep, lifting and rehab. It asks for one next run in 120 words or fewer. It includes health details, so check it before pasting. Tap Generate again after logging something new.</p></details>
+      <div id="coach"></div>
+    </section>
+    <section id="more" aria-label="More" hidden>
+      <p class="note" id="more-counts"></p>
+      <h2 class="section-h">Add data</h2>
+      <div id="add"></div>
+      <h2 class="section-h">Settings</h2>
+      <div id="settings"></div>
+      <h2 class="section-h">Stored runs</h2>
+      <div id="stored"></div>
+      <h2 class="section-h">Backup</h2>
+      <div id="backup"></div>
+      <h2 class="section-h">Calibrate</h2>
+      <div id="calibrate"></div>
+      <h2 class="section-h">Data problems</h2>
+      <div id="problems"></div>
+    </section>
+    <div id="log" hidden>
+      <p id="log-warn" class="note warn" hidden>Opened on its own, this page keeps a separate set of entries. Close it and double-click Open Running Lab in the web folder.</p>
+      <section id="morning" aria-label="Morning"></section>
+      <section id="pain" aria-label="Pain" hidden></section>
+      <section id="rehab" aria-label="Rehab" hidden></section>
+      <section id="experiments" aria-label="Experiments" hidden></section>
+    </div>
+  </main>
+</div>
+<nav class="tabs" id="app-tabs" aria-label="Tabs">
+  <a href="#today"><span class="ms" aria-hidden="true">today</span><span>Today</span></a>
+  <a href="#plan"><span class="ms" aria-hidden="true">route</span><span>Plan</span></a>
+  <a href="#race"><span class="ms" aria-hidden="true">flag</span><span>Race</span></a>
+  <a href="#training"><span class="ms" aria-hidden="true">fitness_center</span><span>Training</span></a>
+  <a href="#coach"><span class="ms" aria-hidden="true">forum</span><span>Coach</span></a>
+  <a href="#more"><span class="ms" aria-hidden="true">more_horiz</span><span>More</span></a>
+  <i aria-hidden="true"></i>
+</nav>
+<nav class="tabs" id="log-tabs" aria-label="Logs" hidden>
+  <a href="#morning"><span class="ms" aria-hidden="true">wb_twilight</span><span>Morning</span></a>
+  <a href="#pain"><span class="ms" aria-hidden="true">healing</span><span>Pain</span></a>
+  <a href="#rehab"><span class="ms" aria-hidden="true">self_improvement</span><span>Rehab</span></a>
+  <a href="#experiments"><span class="ms" aria-hidden="true">science</span><span>Experiments</span></a>
+  <i aria-hidden="true"></i>
+</nav>
+<dialog id="sheet" aria-labelledby="sheet-h">
+  <div class="sheethead"><h2 id="sheet-h">Delete a wrong entry</h2><button type="button" class="glass" data-shut>Close</button></div>
+  <label class="field">Entry<select id="sheet-pick"></select></label>
+  <button type="button" class="glass wide danger" id="sheet-go">Delete this entry</button>
+</dialog>
+<div id="toast" role="status"></div>
+</body>
+</html>

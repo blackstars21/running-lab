@@ -1335,9 +1335,9 @@ def process_run(grp: pd.DataFrame, settings: dict) -> pd.DataFrame:
         )
         agg = agg[(agg["speed_ms"] >= min_speed) & (agg["n_pts"] >= max(2, bin_sec // 5))].copy()
     else:
-        agg = v.rename(columns={"hr_aligned": "hr"})[
-            ["run_id", "run_date", "time", "elapsed_sec", "speed_ms", "hr", "cadence_spm"]
-        ].copy()
+        # v also holds the unaligned "hr"; take only the aligned one, or there are two "hr" columns
+        agg = v[["run_id", "run_date", "time", "elapsed_sec", "speed_ms", "hr_aligned", "cadence_spm"]].rename(
+            columns={"hr_aligned": "hr"})
         agg["n_pts"] = 1
 
     if agg.empty:
@@ -2105,6 +2105,48 @@ def how_it_works(text: str, label: str = "How this works") -> None:
 
 def section(title: str) -> None:
     st.markdown(f'<div class="section-h">{esc(title)}</div>', unsafe_allow_html=True)
+
+
+def follow_github(store: ProfileStore) -> bool:
+    """Bring in what another copy of the app saved since this one last looked, so saving here can't undo it.
+    False if GitHub couldn't be read."""
+    gh = store.gh
+    if not gh.enabled:
+        return False
+    seen_path = store.dir / ".seen"
+    try:
+        r = gh._req("GET", f"/git/ref/heads/{gh.branch}")
+        if r.status_code != 200:
+            return False
+        head = r.json()["object"]["sha"]
+        try:
+            seen = json.loads(seen_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            seen = {}
+        if head == seen.get("head") and store.mark_path.exists():
+            return True
+        r = gh._req("GET", "/contents/history", params={"ref": gh.branch})
+        if r.status_code not in (200, 404):
+            return False
+        history = next((f["sha"] for f in r.json() if f["name"] == "my-data.db.gz"), None) if r.status_code == 200 else None
+        if history and history != seen.get("history"):
+            HISTORY_MARK.unlink(missing_ok=True)
+            restore_history()
+            if not HISTORY_MARK.exists():
+                return False
+        store.mark_path.unlink(missing_ok=True)
+        store.hydrate()
+        if not store.mark_path.exists():
+            return False
+        seen_path.write_text(json.dumps({"head": head, "history": history}), encoding="utf-8")
+    except (requests.RequestException, OSError, ValueError):
+        return False
+    return True
+
+
+@st.cache_resource(ttl=15, show_spinner=False)
+def _follow_lately(slug: str) -> bool:
+    return follow_github(ProfileStore(OWNER))
 
 
 @st.cache_resource(show_spinner=False)
@@ -4391,6 +4433,8 @@ def main() -> None:
         _hydrate_once.clear()  # GitHub wasn't reached: try again next time
         st.warning("Your runs couldn't all be read from GitHub, so some may be missing here. They are still safe on GitHub. "
                    "Reload the page before adding or changing anything.")
+    elif GitHubSync().enabled:
+        _follow_lately(slug)  # pick up what the web page saved
     ui.title("HR ↔ Pace Lab")
 
     store = ProfileStore(profile)
