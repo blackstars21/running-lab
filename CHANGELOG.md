@@ -2,6 +2,10 @@
 
 What changed in the app, newest first, in plain English. Add a line here with every change.
 
+## 30 Dec 2026 (works with the new web page)
+**Fixed**
+- The online app now re-reads what the new web page saved, so saving here no longer undoes it. The "Raw points" model setting no longer crashes.
+
 ## 26 Dec 2026 (treadmill speed)
 **Changed**
 - The heart-rate and pace model now learns from the treadmill speed you typed in Coach for a run, not the watch's speed. This can move your indoor pace predictions. Setting the speed back to 0 undoes it.
