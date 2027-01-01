@@ -24,7 +24,7 @@ It also covers training (lifting and running) in the Training tab. The old `?vie
 
 ## Hosting
 - Don't touch the keep-alive workflow (`.github/workflows/keep-alive.yml`) unless the owner specifically says so. It works well as it is.
-- The hosted copy is the private `running-lab` repo (see README.md). Its `seed/history.db.gz` is private training history, so that repo must never be made public, and `seed/` never goes into any other repo.
+- The hosted copy is the `running-lab` repo (see README.md). The owner chose on 24 Dec 2026 to keep it public, training history included, so don't change its visibility. `seed/` never goes into any other repo.
 - The hosted app saves to the `data` branch.
 - Explain changes in plain English; the owner is not a programmer.
 - Add a plain-English line to `CHANGELOG.md` with every change.

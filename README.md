@@ -2,7 +2,7 @@
 
 A personal running, lifting and rehab app built with Streamlit.
 
-**Keep this repository private.** It holds private training history (runs with GPS, and lifting).
+This repository is public by the owner's choice. It holds their training history (runs with GPS, and lifting).
 
 ## Put it online (Streamlit Community Cloud)
 

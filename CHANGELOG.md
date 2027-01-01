@@ -2,6 +2,10 @@
 
 What changed in the app, newest first, in plain English. Add a line here with every change.
 
+## 1 Jan 2027 (project notes)
+**Changed**
+- The README and project rules now say this repository is public by choice, instead of saying to keep it private. Nothing in the app changed.
+
 ## 30 Dec 2026 (works with the new web page)
 **Fixed**
 - The online app now re-reads what the new web page saved, so saving here no longer undoes it. The "Raw points" model setting no longer crashes.
